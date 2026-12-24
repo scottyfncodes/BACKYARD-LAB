@@ -13,6 +13,8 @@ export interface Environment {
   grass: THREE.InstancedMesh | null;
   clouds: THREE.Group;
   update(t: number, dt: number): void;
+  /** Clear the long grass from a strip of lawn (x from, x to, z from, z to). Null lets it grow back. */
+  mow(strip: [number, number, number, number] | null): void;
 }
 
 class Batcher {
@@ -397,7 +399,8 @@ export function buildEnvironment(opts: { grassBlades: number }): Environment {
 
   B.flush(root);
 
-  // Grass blades with a little wind.
+  // Grass blades with a little wind. Someone has mown the bit where the course goes.
+  const mown = new THREE.Vector4(0, 0, 0, 0);
   let grass: THREE.InstancedMesh | null = null;
   if (opts.grassBlades > 0) {
     const blade = new THREE.BufferGeometry();
@@ -405,18 +408,20 @@ export function buildEnvironment(opts: { grassBlades: number }): Environment {
     blade.setIndex([0, 1, 3, 0, 3, 4, 4, 3, 2]);
     blade.computeVertexNormals();
     const gm = new THREE.MeshStandardMaterial({ color: 0x7aa84a, roughness: 1, side: THREE.DoubleSide });
-    const uniforms = { uTime: { value: 0 } };
+    const uniforms = { uTime: { value: 0 }, uMown: { value: mown } };
     gm.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
+      shader.uniforms.uMown = uniforms.uMown;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec4 uMown;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
            vec4 wp = instanceMatrix * vec4(0.0,0.0,0.0,1.0);
            float sway = sin(uTime * 1.7 + wp.x * 0.6 + wp.z * 0.4) * 0.03 + sin(uTime * 3.1 + wp.z) * 0.01;
            transformed.x += sway * position.y * 6.0;
-           transformed.z += sway * position.y * 3.0;`,
+           transformed.z += sway * position.y * 3.0;
+           if (wp.x > uMown.x && wp.x < uMown.y && wp.z > uMown.z && wp.z < uMown.w) transformed *= 0.0;`,
         );
     };
     grass = new THREE.InstancedMesh(blade, gm, opts.grassBlades);
@@ -481,6 +486,9 @@ export function buildEnvironment(opts: { grassBlades: number }): Environment {
         c.position.x += dt * (0.4 + (i % 3) * 0.15);
         if (c.position.x > 80) c.position.x = -80;
       });
+    },
+    mow(strip) {
+      mown.set(...(strip ?? ([0, 0, 0, 0] as const)));
     },
   };
 }

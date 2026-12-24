@@ -218,6 +218,8 @@ export class Trial {
   }
 
   step(input: SimInput = emptyInput()): SimEvent[] {
+    this.soak();
+    this.park();
     this.sim.step(input);
     const events = this.sim.drainEvents();
     const s = this.stats;
@@ -234,6 +236,32 @@ export class Trial {
     this.measure(live || (this.state === 'won' && this.ch.goal.kind === 'knock'));
     if (live) this.judge();
     return events;
+  }
+
+  /** Over the line, or up at the treehouse: ease everything to a stop there, so the win stays in the picture. */
+  private park() {
+    const kind = this.ch.goal.kind;
+    if (this.state !== 'won' || (kind !== 'reach' && kind !== 'lift')) return;
+    const k = 1 - 4 * DT;
+    const up = kind === 'lift' ? k : 1;
+    const bodies = [...(this.machine?.bodies ?? []), ...(this.rover?.bodies ?? [])].map((b) => b.rb);
+    if (this.cargo) bodies.push(this.cargo.rb);
+    for (const rb of bodies) {
+      const v = rb.linvel();
+      rb.setLinvel({ x: v.x * k, y: v.y * up, z: v.z * k }, true);
+    }
+  }
+
+  /** A pool you aim for is full of water: what lands in it slows right down and stays. */
+  private soak() {
+    const pool = this.ch.goal.kind === 'land' ? this.ch.solids.find((x) => x.vis === 'c_pool') : undefined;
+    const rb = this.cargo?.rb;
+    if (!pool || !rb) return;
+    const p = rb.translation();
+    if (Math.hypot(p.x - pool.pos[0], p.z - pool.pos[2]) > pool.r! || p.y > pool.pos[1] + 0.32) return;
+    const v = rb.linvel();
+    const k = 1 - 9 * DT;
+    rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true);
   }
 
   private measure(live: boolean) {

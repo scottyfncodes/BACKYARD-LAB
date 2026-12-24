@@ -1,18 +1,34 @@
 # Backyard Lab
 
-A kid has a real problem. What ridiculous machine can they build from the junk in the backyard to solve it?
+Build it. Break it. Fix it.
 
-Backyard Lab is a first-person backyard engineering sandbox for the browser, built mobile-first and installable as a PWA. This repo holds the **vertical slice**: one backyard, 25 kinds of junk, four projects, Mom's old physics textbook, and a physics engine that judges only the outcome, never the method.
+Backyard Lab is a small engineering game for the browser, built mobile-first and installable as a PWA. Tap a part, tap a glowing spot, press **GO** and watch real physics decide. Play it at https://scottyfncodes.github.io/BACKYARD-LAB/.
 
-> **THE WAGON** — Junk everywhere. Carrying it to the lab one piece at a time is the worst. Build something to haul it.
+## The List
+
+Fourteen short challenges, each about one idea: rolling, keeping a load on board, momentum, power, bridges, grip, balance, ramps, thrust, buoyancy, remote control, stored energy, gearing, and then everything at once. After them there is **Free build**: every part, a ramp, a wall of cans and no goal.
+
+- **One loop.** Build on the blueprint mat, press GO, see what happens, change one thing. Nothing you build is lost: a build is saved per challenge, and undo goes all the way back.
+- **Parts go where they fit.** Holding a part lights up the sensible spots, with a ghost of how it will sit. Wheels and motors go on in pairs. Drag, tap, mouse and keyboard all work (`src/lab/fit.ts`).
+- **A miss is one sentence.** *"Nothing is making it go yet, and part of it is on the ground."* It says what happened and leaves the fix to you (`explain` in `src/sim/trial.ts`).
+- **Help is there when asked for.** Hint gives a nudge in words. **Show me** builds a working answer one step at a time, starting from what is already on the mat, and hands back at any point (`src/lab/steps.ts`).
+- **Three stars:** one for doing it, two for doing it with something extra (fewer parts, faster, nothing snapped off). They add up over several tries. The first three challenges are open, and each one finished opens another, so there are always a few to choose from.
+
+A challenge is data (`src/data/challenges.ts`): the course, the box of parts, a goal, two extra stars, a hint, the idea in a sentence and one working answer. The engine only checks the goal, so any machine that does the job counts.
+
+## The yard
+
+The original first-person game is still here, under **The yard** on the title screen: walk around, dig parts out of the junk, and help the family with four bigger projects.
+
+> **THE WAGON:** Junk everywhere. Carrying it to the lab one piece at a time is the worst. Build something to haul it.
 >
-> **THE BALL** — Your ball landed over the fence. Get it back without climbing the fence.
+> **THE BALL:** Your ball landed over the fence. Get it back without climbing the fence.
 
-The opening arc is the real tutorial: **build the wagon → discover PHYSICS 101 → meet the ball problem → use the book to think → build → test → learn.** The kid should finish it knowing two things: "I can build things", and "when I don't know how something works, I can figure it out."
+The rest of this section is about the yard. The opening arc is the real tutorial: **build the wagon → discover PHYSICS 101 → meet the ball problem → use the book to think → build → test → learn.** The kid should finish it knowing two things: "I can build things", and "when I don't know how something works, I can figure it out."
 
 You can build an RC car that drives under the gap in the fence and drags the ball back on duct tape. You can point a shop vac through the gap. You can bounce on the trampoline until you clear the fence. Or you can do something nobody planned for. The game only checks one thing: is the ball back in your yard?
 
-## The loop: easy to build, hard to make work
+### The loop: easy to build, hard to make work
 
 **Understand → imagine → build → test → learn → change one thing → test again.** The game stays out of the way of that loop:
 
@@ -78,10 +94,11 @@ Everything is data. The engine never checks which part or solution you used.
 
 ```
 src/
-  data/     parts, materials, world layout, projects (all data)
+  data/     parts, materials, world layout, challenges, projects (all data)
   sim/      headless deterministic simulation (Rapier, fixed 120 Hz)
+  lab/      The List: building by touch, spots and pairs, Show me, camera
   game/     modes, workbench, camera director, replay, run journal, save
-  render/   procedural meshes, backyard, particles, thumbnails
+  render/   procedural meshes, backyard, challenge courses, particles, thumbnails
   audio/    fully synthesised physical audio (no samples)
   ui/       DOM HUD, cards, touch-friendly buttons
 tests/      vitest: physics, blueprints, power, objectives, save, wagon building, Physics 101, full solutions
@@ -94,7 +111,9 @@ npm test
 npm run typecheck
 ```
 
-The suite includes **solution tests** that play the real levels headless:
+**The List** tests play every challenge headless: its own answer wins using only the parts in its box, what starts on the mat does not already win, each extra star can be earned, taking the suggested spots works, and Show me reaches a finished machine.
+
+The suite includes **solution tests** that play the yard's projects headless:
 
 - THE BALL solved by an RC car, by a vacuum, and by a trampoline plus a throw. A second vacuum test shows that on a lantern battery it browns out.
 - THE KITE staying stuck when nobody touches it, knocked loose by a thrown brick, and blown off the branch by a fan updraft.

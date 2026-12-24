@@ -5,6 +5,8 @@ Pushes to `main` deploy to GitHub Pages (https://scottyfncodes.github.io/BACKYAR
 
 The HUD's few icons are drawn in `src/ui/icons.ts` (ink strokes, round ends, matching the outlined buttons). Button and card labels are words; add an icon there only when a button has no room for a word.
 
+There are two games on one physics engine. **The List** (`src/lab/`, `src/data/challenges.ts`, `src/sim/trial.ts`) is the main one: short challenges on a mat, tap to build, press GO. **The yard** (the rest of `src/game/`) is the first-person one. When you add or change a challenge, `tests/lab.test.ts` checks that its answer, stars, suggested spots and Show me still work. Keep the screen to one goal, one box of parts and one GO button.
+
 ## Design guardrails
 
 Avoid generic AI-site patterns. Design should always be intentional. Always on purpose.

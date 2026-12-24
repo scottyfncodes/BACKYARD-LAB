@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { CHALLENGES, type Challenge } from '../src/data/challenges';
+import { cart, CHALLENGES, type Challenge } from '../src/data/challenges';
 import { getPart } from '../src/data/parts';
 import { fitsAt, place, seatOf, spots, tiePoints, turn, turnable, twinOf } from '../src/lab/fit';
-import { addLink, Builder, blueprintBounds, clone, findPart, liftOntoBench, newBlueprint, partPose, type Blueprint } from '../src/sim/blueprint';
+import { matchBuild, nextStep, startBuild } from '../src/lab/steps';
+import { addLink, Builder, blueprintBounds, clone, detach, findPart, liftOntoBench, newBlueprint, partPose, restOnBench, type Blueprint } from '../src/sim/blueprint';
 import { initPhysics } from '../src/sim/physics';
 import { cargoSpot, explain, readyToRun, Trial, type RunStats } from '../src/sim/trial';
 import { steerTo } from './helpers';
@@ -237,5 +238,68 @@ describe('running a build', () => {
     const cake = CHALLENGES.find((c) => c.id === 'balloons')!;
     const heavy = tap(cake, ['bucket', 'balloons', 'balloons']);
     expect(explain(cake, heavy, attempt(cake, heavy).stats)).toContain('too heavy');
+  });
+});
+
+describe('show me', () => {
+  for (const ch of CHALLENGES) {
+    it(`${ch.id}: following every step builds a machine that does it`, () => {
+      let bp = startBuild(ch);
+      let n = 0;
+      for (let s = nextStep(ch, bp); s; s = nextStep(ch, bp)) {
+        expect(s.added.length).toBeGreaterThan(0);
+        // Each step only uses parts that are really in the box.
+        for (const [def, have] of Object.entries(ch.bin)) {
+          const start = startBuild(ch).parts.filter((p) => p.def === def).length;
+          expect(s.after.parts.filter((p) => p.def === def).length).toBeLessThanOrEqual(have + start);
+        }
+        bp = s.after;
+        expect(++n).toBeLessThan(12);
+      }
+      expect(bp.parts.length).toBe(ch.solve().parts.length);
+      expect(bp.connections.length).toBe(ch.solve().connections.length);
+    });
+  }
+
+  it('picks up from where the kid already is', () => {
+    const ch = CHALLENGES.find((c) => c.id === 'plug')!;
+    const one = nextStep(ch, startBuild(ch))!;
+    expect(matchBuild(ch.solve(), one.after)?.size).toBe(one.after.parts.length);
+    expect(nextStep(ch, one.after)!.def).not.toBe(one.def);
+  });
+
+  it('starts clean when the build has gone its own way', () => {
+    const ch = CHALLENGES.find((c) => c.id === 'plug')!;
+    const b = new Builder();
+    b.free('crate');
+    expect(nextStep(ch, b.bp)!.before.parts.length).toBe(startBuild(ch).parts.length);
+  });
+});
+
+describe('losing the wheels', () => {
+  it('brings the machine back down onto the mat', () => {
+    const b = new Builder();
+    const w = cart(b);
+    liftOntoBench(b.bp);
+    expect(blueprintBounds(b.bp).min.y).toBeCloseTo(0, 3);
+    for (const p of b.bp.parts.filter((x) => x.uid !== w).map((x) => x.uid)) detach(b.bp, p);
+    expect(blueprintBounds(b.bp).min.y).toBeGreaterThan(0.05);
+    restOnBench(b.bp);
+    expect(blueprintBounds(b.bp).min.y).toBeCloseTo(0, 3);
+  });
+});
+
+describe('the pool', () => {
+  it('keeps the ball that landed in it', () => {
+    const ch = CHALLENGES.find((c) => c.id === 'splash')!;
+    const bp = ch.solve();
+    liftOntoBench(bp);
+    const t = new Trial(ch, bp);
+    t.go();
+    for (let i = 0; i < 120 * 6; i++) t.step();
+    expect(t.state).toBe('won');
+    const p = t.cargo!.rb.translation();
+    expect(Math.hypot(p.x + 1.6, p.z)).toBeLessThan(1.1);
+    t.free();
   });
 });

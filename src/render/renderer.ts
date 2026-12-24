@@ -29,6 +29,8 @@ export class Renderer {
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
+  /** Field of view limits in degrees. The kid's own eyes see wide; a tripod does not. */
+  lens = { across: 90, min: 62, max: 95 };
   private sunOffset = new THREE.Vector3(-14, 22, 16);
 
   constructor(
@@ -110,9 +112,8 @@ export class Renderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Keep a sensible horizontal field of view in portrait.
-    const hfov = 90;
-    const vfovFromH = (2 * Math.atan(Math.tan((hfov * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
-    this.camera.fov = Math.min(95, Math.max(62, vfovFromH));
+    const vfovFromH = (2 * Math.atan(Math.tan((this.lens.across * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
+    this.camera.fov = Math.min(this.lens.max, Math.max(this.lens.min, vfovFromH));
     this.camera.updateProjectionMatrix();
   }
 

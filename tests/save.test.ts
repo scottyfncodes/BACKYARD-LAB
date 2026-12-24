@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Builder } from '../src/sim/blueprint';
+import { CHALLENGES } from '../src/data/challenges';
 import { PARTS } from '../src/data/parts';
-import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepWagon, loadSave, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
+import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepWagon, labFinish, labLock, labNext, labStars, loadSave, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
 import { wagonBlueprint } from './helpers';
 
 class MemStore {
@@ -168,5 +169,42 @@ describe('the opening', () => {
     delete old.seenOpening;
     old.completed = { build_wagon: { bestTime: 60, bonuses: [] } };
     expect(parseSave(JSON.stringify(old)).seenOpening).toBe(true);
+  });
+});
+
+describe('the list', () => {
+  it('starts with the first three open, and opens one more for each one finished', () => {
+    const s = defaultSave();
+    expect(CHALLENGES.map((_, i) => labLock(s, i)).slice(0, 5)).toEqual([0, 0, 0, 1, 2]);
+    labFinish(s, CHALLENGES[2].id, [false, false], 5);
+    expect(labLock(s, 3)).toBe(0);
+    expect(labLock(s, 4)).toBe(1);
+  });
+
+  it('goes on to the next open one, then back for anything skipped, then runs out', () => {
+    const s = defaultSave();
+    expect(labNext(s)).toBe(0);
+    labFinish(s, CHALLENGES[1].id, [false, false], 5);
+    expect(labNext(s, 1)).toBe(2);
+    CHALLENGES.forEach((c, i) => i !== 1 && i !== 4 && labFinish(s, c.id, [false, false], 5));
+    expect(labNext(s, 13)).toBe(4);
+    labFinish(s, CHALLENGES[4].id, [false, false], 5);
+    expect(labNext(s, 4)).toBeNull();
+  });
+
+  it('adds stars up over several tries and keeps the best time', () => {
+    const s = defaultSave();
+    expect(labFinish(s, 'downhill', [true, false], 6)).toEqual({ first: true, gained: [true, false] });
+    expect(labFinish(s, 'downhill', [false, true], 4)).toEqual({ first: false, gained: [false, true] });
+    expect(labFinish(s, 'downhill', [false, false], 9).gained).toEqual([false, false]);
+    expect(labStars(s, 'downhill')).toBe(3);
+    expect(s.lab.done.downhill.best).toBe(4);
+    expect(parseSave(JSON.stringify(s)).lab).toEqual(s.lab);
+  });
+
+  it('throws out anything in storage that makes no sense', () => {
+    const lab = { done: { nope: { extra: [true, true], best: 1 }, downhill: { extra: 'x', best: -3 } }, builds: { downhill: { parts: 'x' }, nope: {} }, last: 'nope', records: { speed: 'fast', far: 4, height: -1 } };
+    expect(parseSave(JSON.stringify({ ...defaultSave(), lab })).lab).toEqual({ done: { downhill: { extra: [false, false], best: 0 } }, builds: {}, last: null, records: { speed: 0, far: 4, height: 0 } });
+    expect(parseSave(JSON.stringify({ ...defaultSave(), lab: undefined })).lab).toEqual(defaultSave().lab);
   });
 });

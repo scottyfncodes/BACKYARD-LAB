@@ -360,7 +360,7 @@ export const CHALLENGES: Challenge[] = [
     ],
     cargo: 'playground_ball',
     goal: { kind: 'land', subject: 'cargo', at: [-1.6, 0, 0], half: [1.05, 0.25, 1.05] },
-    stars: [under(6), under(8)],
+    stars: [under(6), { label: 'Right in the middle', test: (s) => Math.abs(s.x + 1.6) < 0.45 }],
     time: 8,
     bin: { bungee: 4, spring: 1, brick: 2 },
     start: (b) => {

@@ -38,6 +38,8 @@ export function btn(label: string, onPress: () => void, cls = ''): HTMLButtonEle
   b.addEventListener('pointerup', (e) => {
     e.stopPropagation();
     b.classList.remove('pressed');
+    // Keep Space and Enter for the game, not for whichever button was tapped last.
+    b.blur();
     if (fired) onPress();
     fired = false;
   });
@@ -45,7 +47,11 @@ export function btn(label: string, onPress: () => void, cls = ''): HTMLButtonEle
     b.classList.remove('pressed');
     fired = false;
   });
-  b.addEventListener('click', (e) => e.stopPropagation());
+  // Pointer presses are handled above; a click with no pointer behind it is Enter or Space on a focused button.
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.detail === 0) onPress();
+  });
   return b;
 }
 
