@@ -8,7 +8,7 @@ Backyard Lab is a small engineering game for the browser, built mobile-first and
 
 Fourteen short challenges, each about one idea: rolling, keeping a load on board, momentum, power, bridges, grip, balance, ramps, thrust, buoyancy, remote control, stored energy, gearing, and then everything at once. After them there is **Free build**: every part, a ramp, a wall of cans and no goal.
 
-- **One loop.** Build on the blueprint mat, press GO, see what happens, change one thing. Nothing you build is lost: a build is saved per challenge, and undo goes all the way back.
+- **One loop.** Build on the blueprint mat, press GO, see what happens, change one thing. Nothing you build is lost: a build is saved per challenge, and undo goes back sixty steps.
 - **Parts go where they fit.** Holding a part lights up the sensible spots, with a ghost of how it will sit. Wheels and motors go on in pairs. Drag, tap, mouse and keyboard all work (`src/lab/fit.ts`).
 - **A miss is one sentence.** *"Nothing is making it go yet, and part of it is on the ground."* It says what happened and leaves the fix to you (`explain` in `src/sim/trial.ts`).
 - **Help is there when asked for.** Hint gives a nudge in words. **Show me** builds a working answer one step at a time, starting from what is already on the mat, and hands back at any point (`src/lab/steps.ts`).
