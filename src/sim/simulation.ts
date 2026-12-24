@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { getPart, type PartDef, type V3 } from '../data/parts';
 import type { ProjectDef } from '../data/projects';
-import { inZone, WORLD, type SpawnDef } from '../data/world';
+import { inZone, WORLD, type SolidDef, type SpawnDef } from '../data/world';
 import type { Blueprint } from './blueprint';
 import type { SimEvent } from './events';
 import { wagonFrame, type WagonFrame } from './wagonbuild';
@@ -81,6 +81,8 @@ export interface SimOptions {
   junk?: boolean;
   project?: ProjectDef | null;
   gateOpen?: boolean;
+  /** Extra scenery on top of the yard (a challenge's ramps, platforms, pools). */
+  solids?: SolidDef[];
 }
 
 /**
@@ -108,6 +110,8 @@ export class Simulation implements MachineHost {
   carried: { item: Item; dist: number; rel: Quaternion; age: number } | null = null;
   wagon: Wagon | null = null;
   gateOpen = false;
+  /** Moving air (m/s): everything with a drag area feels it. */
+  wind = new Vector3();
   /** Objectives only tick while the game says the project is live (not during intros). */
   objectivesPaused = false;
   private nextId = 1;
@@ -116,6 +120,7 @@ export class Simulation implements MachineHost {
   constructor(public opts: SimOptions = {}) {
     this.physics = new Physics();
     for (const s of WORLD.solids) this.physics.addSolid(s);
+    for (const s of opts.solids ?? []) this.physics.addSolid(s);
     if (opts.player !== false) this.createPlayer();
     if (opts.wagon ?? opts.player !== false) this.createWagon(opts.wagonBp ?? null);
     if (opts.junk !== false) for (const j of WORLD.junk) this.spawnItem(j);
@@ -746,9 +751,10 @@ export class Simulation implements MachineHost {
       // keep that phantom torque and spin forever.
       it.rb.resetForces(false);
       it.rb.resetTorques(false);
-      if (it.rb.isSleeping() && !lift) continue;
+      const windy = this.wind.lengthSq() > 0;
+      if (it.rb.isSleeping() && !lift && !windy) continue;
       if (lift && lift.type === 'buoyancy') it.rb.addForce({ x: 0, y: lift.lift, z: 0 }, true);
-      const v = toV(it.rb.linvel());
+      const v = toV(it.rb.linvel()).sub(this.wind);
       const sp = v.length();
       if (sp < 0.3) continue;
       const cda = it.def.drag ?? 0.01;

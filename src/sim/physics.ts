@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { MATERIALS, type MaterialId } from '../data/materials';
 import type { ShapeDef } from '../data/parts';
 import type { SolidDef } from '../data/world';
-import { DEG, shapeLocalPose, type Pose } from './geom';
+import { DEG, eulerDeg, shapeLocalPose, type Pose } from './geom';
 
 export type R = typeof RAPIER;
 export type RigidBody = RAPIER.RigidBody;
@@ -97,7 +97,7 @@ export class Physics {
   addSolid(s: SolidDef): Collider {
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     let desc: RAPIER.ColliderDesc;
-    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (s.rotY ?? 0) * DEG);
+    const q = s.rot ? eulerDeg(s.rot) : new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (s.rotY ?? 0) * DEG);
     if (s.kind === 'box') {
       desc = RAPIER.ColliderDesc.cuboid(s.half![0], s.half![1], s.half![2]).setTranslation(s.pos[0], s.pos[1], s.pos[2]);
     } else {

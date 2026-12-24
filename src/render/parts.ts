@@ -54,6 +54,28 @@ function wheel(r: number, w: number, rim: number, hubColor: number, spokes: numb
   return g;
 }
 
+/** Paint can label: a fat splash of colour on cream paper. */
+function canTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff6e3';
+  g.fillRect(0, 0, 256, 64);
+  for (const x of [0, 128]) {
+    g.fillStyle = '#e0452f';
+    g.fillRect(x + 14, 0, 72, 64);
+    g.fillStyle = '#fff6e3';
+    g.font = '900 24px "Trebuchet MS", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('RED', x + 50, 33);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 const BUILDERS: Record<string, Builder> = {
   plank: () => {
     const m = mat('plankwood', () => new THREE.MeshStandardMaterial({ map: woodTexture('#d0a36b', '#9a6c3e'), roughness: 0.85 }));
@@ -117,6 +139,50 @@ const BUILDERS: Record<string, Builder> = {
     handle.position.y = 0.14;
     handle.rotation.y = Math.PI / 2;
     g.add(handle);
+    return g;
+  },
+  cake: () => {
+    // Two pink layers with a drip of icing and three candles: about as fragile as it looks.
+    const sponge = M.matte(0xe9b872);
+    const icing = M.plastic(0xff8fb1);
+    const plate = cyl(0.115, 0.008, M.plastic(0xf4f1ea), 'y', 28);
+    plate.position.y = -0.056;
+    const base = cyl(0.098, 0.05, sponge, 'y', 28);
+    base.position.y = -0.028;
+    const mid = cyl(0.102, 0.022, icing, 'y', 28);
+    mid.position.y = 0.004;
+    const top = cyl(0.07, 0.03, sponge, 'y', 24);
+    top.position.y = 0.028;
+    const cap = cyl(0.074, 0.018, icing, 'y', 24);
+    cap.position.y = 0.048;
+    const g = group(plate, base, mid, top, cap);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const drip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), icing);
+      drip.position.set(Math.cos(a) * 0.097, -0.008 - (i % 3) * 0.006, Math.sin(a) * 0.097);
+      drip.scale.y = 1.6;
+      g.add(drip);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const c = cyl(0.005, 0.05, M.plastic([0x2a8fe0, 0xfff1a8, 0x3aa65a][i]), 'y', 8);
+      c.position.set(Math.cos(a) * 0.035, 0.08, Math.sin(a) * 0.035);
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), M.emissive(0xffb03a));
+      f.scale.y = 1.7;
+      f.position.set(c.position.x, 0.116, c.position.z);
+      g.add(c, f);
+    }
+    return g;
+  },
+  paint_can: () => {
+    const g = group(cyl(0.083, 0.19, M.metal(), 'y', 24));
+    const label = cyl(0.0845, 0.12, mat('canLabel', () => new THREE.MeshStandardMaterial({ map: canTexture(), roughness: 0.6 })), 'y', 24);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.005, 6, 24), M.metal());
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.095;
+    const lid = cyl(0.07, 0.006, M.darkMetal(), 'y', 24);
+    lid.position.y = 0.094;
+    g.add(label, rim, lid);
     return g;
   },
   lawn_wheel: () => group(spinner([0, 0, 1], wheel(0.1, 0.05, 0.05, 0xf2c230, 5))),

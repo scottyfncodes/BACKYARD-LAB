@@ -1,5 +1,6 @@
 import { PART_MAP, PARTS } from '../data/parts';
 import { CHAPTERS, type ChapterId } from '../data/physics101';
+import { CHALLENGES } from '../data/challenges';
 import { PROJECT_MAP, PROJECTS } from '../data/projects';
 import { parseBlueprint, type Blueprint } from '../sim/blueprint';
 import type { MachinePlacement } from '../sim/machine';
@@ -23,7 +24,19 @@ export interface SaveData {
   tutorial: { done: boolean };
   /** The cold open (the rocket cart) has been watched, so Play goes straight to the project. */
   seenOpening: boolean;
+  /** The List. */
+  lab: LabSave;
   session: SessionData | null;
+}
+
+export interface LabSave {
+  /** Finished challenges: which of the two extra stars are earned, and the quickest finish. */
+  done: Record<string, { extra: [boolean, boolean]; best: number }>;
+  /** The latest build for each challenge (and for free build), picked up where it was left. */
+  builds: Record<string, Blueprint>;
+  last: string | null;
+  /** Free build records. */
+  records: { speed: number; far: number; height: number };
 }
 
 /** Where a machine was last set down to test, and where the kid stood to watch. */
@@ -64,6 +77,7 @@ export function defaultSave(): SaveData {
     book: { found: false, revealed: [], read: [] },
     tutorial: { done: false },
     seenOpening: false,
+    lab: { done: {}, builds: {}, last: null, records: { speed: 0, far: 0, height: 0 } },
     session: null,
   };
 }
@@ -138,6 +152,7 @@ export function parseSave(raw: string | null): SaveData {
   d.tutorial.done = t && typeof t === 'object' ? t.done === true : !!d.completed[FIRST_PROJECT];
   // Anyone who has already played has, one way or another, met the rocket cart.
   d.seenOpening = j.seenOpening === true || Object.keys(d.completed).length > 0;
+  d.lab = parseLab(j.lab);
   d.session = parseSession(j.session);
   return d;
 }
@@ -146,6 +161,29 @@ const CHAPTER_IDS = new Set<string>(CHAPTERS.map((c) => c.id));
 
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isV3 = (x: unknown): x is [number, number, number] => Array.isArray(x) && x.length === 3 && x.every(isNum);
+
+export const FREE_BUILD = 'free';
+const LAB_IDS = new Set([...CHALLENGES.map((c) => c.id), FREE_BUILD]);
+
+function parseLab(x: unknown): LabSave {
+  const out = defaultSave().lab;
+  if (!x || typeof x !== 'object') return out;
+  const l = x as Record<string, unknown>;
+  for (const [id, v] of Object.entries((l.done ?? {}) as Record<string, unknown>)) {
+    if (!LAB_IDS.has(id) || !v || typeof v !== 'object') continue;
+    const e = v as { extra?: unknown; best?: unknown };
+    const extra = Array.isArray(e.extra) ? e.extra : [];
+    out.done[id] = { extra: [extra[0] === true, extra[1] === true], best: isNum(e.best) && e.best > 0 ? e.best : 0 };
+  }
+  for (const [id, v] of Object.entries((l.builds ?? {}) as Record<string, unknown>)) {
+    const bp = LAB_IDS.has(id) ? parseBlueprint(v) : null;
+    if (bp) out.builds[id] = bp;
+  }
+  if (typeof l.last === 'string' && LAB_IDS.has(l.last)) out.last = l.last;
+  const r = l.records as Record<string, unknown> | undefined;
+  if (r && typeof r === 'object') for (const k of ['speed', 'far', 'height'] as const) if (isNum(r[k]) && (r[k] as number) > 0) out.records[k] = r[k] as number;
+  return out;
+}
 
 function parseSpot(x: unknown): TestSpot | null {
   if (!x || typeof x !== 'object') return null;
@@ -282,4 +320,33 @@ export function totalBonuses(save: SaveData): { earned: number; possible: number
     earned += save.completed[p.id]?.bonuses.length ?? 0;
   }
   return { earned, possible };
+}
+
+// ------------------------------------------------------------- the list
+
+/** How many more challenges open number `i` (0 = open now). You can always leave a couple for later. */
+export function labLock(save: SaveData, i: number): number {
+  const solved = CHALLENGES.slice(0, i).filter((c) => save.lab.done[c.id]).length;
+  return Math.max(0, i - 2 - solved);
+}
+
+/** What the big button should start: the first open one still to do. Null when the whole list is done. */
+export function labNext(save: SaveData, after = -1): number | null {
+  const todo = CHALLENGES.map((c, i) => i).filter((i) => !save.lab.done[CHALLENGES[i].id] && labLock(save, i) === 0);
+  return todo.find((i) => i > after) ?? todo[0] ?? null;
+}
+
+export function labStars(save: SaveData, id: string): number {
+  const d = save.lab.done[id];
+  return d ? 1 + Number(d.extra[0]) + Number(d.extra[1]) : 0;
+}
+
+/** Record a finish. Stars add up over tries: nobody has to get them all in one go. */
+export function labFinish(save: SaveData, id: string, extra: [boolean, boolean], time: number): { first: boolean; gained: [boolean, boolean] } {
+  const was = save.lab.done[id];
+  save.lab.done[id] = {
+    extra: [extra[0] || !!was?.extra[0], extra[1] || !!was?.extra[1]],
+    best: was?.best ? Math.min(was.best, time) : time,
+  };
+  return { first: !was, gained: [extra[0] && !was?.extra[0], extra[1] && !was?.extra[1]] };
 }

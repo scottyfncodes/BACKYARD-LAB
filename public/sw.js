@@ -1,6 +1,6 @@
 // Offline support: cache the app shell on install, then serve cache-first and
 // refresh in the background so a new deploy shows up on the next launch.
-const CACHE = 'backyard-lab-v3';
+const CACHE = 'backyard-lab-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

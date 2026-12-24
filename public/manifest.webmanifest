@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Backyard Lab",
   "short_name": "Backyard Lab",
-  "description": "A kid has a real problem. What ridiculous machine can they build from the junk in the backyard to solve it?",
+  "description": "Build carts, bridges, catapults and flying cakes out of backyard junk, press GO and see what happens.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

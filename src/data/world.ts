@@ -18,6 +18,8 @@ export interface SolidDef {
   r?: number;
   h?: number;
   rotY?: number; // degrees
+  /** Full tilt (euler degrees) for ramps; wins over rotY. */
+  rot?: V3;
   mat: MaterialId;
   vis: string;
   /** Solids can be removed at runtime (the gate). */

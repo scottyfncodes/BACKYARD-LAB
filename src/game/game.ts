@@ -21,7 +21,7 @@ import { coachStep, type CoachSnapshot, type CoachView } from './coach';
 import { pushPlan, PushProbe, pushVerdict, shove, type PushVerdict } from './pushtest';
 import { partThumb } from '../render/thumbs';
 import { ActionBar, btn, buzz, h, Modal, Thought, Toasts, type ActionDef } from '../ui/dom';
-import { icon } from '../ui/icons';
+import { icon, type IconName } from '../ui/icons';
 import { Cinema } from '../ui/cinema';
 import { Dog, type Mover } from '../render/dog';
 import { Mom } from '../render/mom';
@@ -37,13 +37,16 @@ import { RunJournal } from './journal';
 import { PhysicsBook } from './physicsbook';
 import { highlightSpeed, Replay, type Highlight } from './replay';
 import { sandboxLock, titleAction, titleContraption } from './title';
-import { completeProject, discover, findBook, keepWagon, loadSave, revealChapter, revealHint, sandboxParts, totalBonuses, writeSave, type SaveData, type TestSpot } from './save';
+import { completeProject, discover, findBook, FREE_BUILD, keepWagon, labNext, labStars, loadSave, revealChapter, revealHint, sandboxParts, totalBonuses, writeSave, type SaveData, type TestSpot } from './save';
+import { CHALLENGES } from '../data/challenges';
 import { FEEL } from '../data/feel';
+import { Lab } from '../lab/lab';
+import { eventFeedback, machineEffects, machineSounds, type Feedback } from './feedback';
 
 /** Title-screen framing: the half-built wagon by the junk pile, the broom it still needs, and where the camera drifts. */
 const TITLE_SHOT = { at: [-5.3, 1.8, 2.1] as const, broom: [-4.7, 2.5, 1.2] as const, look: [-5.45, 0.3, 2.0] as const, yaw: 0.75 };
 
-type Mode = 'title' | 'coldopen' | 'intro' | 'explore' | 'build' | 'carry' | 'replay';
+type Mode = 'title' | 'lab' | 'coldopen' | 'intro' | 'explore' | 'build' | 'carry' | 'replay';
 
 /** An instant replay in progress. */
 interface HighlightPlay {
@@ -91,6 +94,8 @@ export class Game {
   replay = new Replay();
   journal = new RunJournal();
   build: BuildMode;
+  /** The List: the main game. The yard is the other way to play. */
+  lab: Lab;
   save: SaveData;
   mode: Mode = 'title';
   projectId: string | null = null;
@@ -185,6 +190,9 @@ export class Game {
   private beacon!: Beacon;
   private trail!: Trail;
 
+  /** Where impacts, breaks and motors go to be heard, seen and felt. */
+  private feel!: Feedback;
+
   // UI
   ui: HTMLElement;
   private hudTop!: HTMLElement;
@@ -226,6 +234,7 @@ export class Game {
     };
     this.mom = new Mom(this.r.scene);
     this.cam = new CameraDirector(this.r.camera);
+    this.feel = { audio: this.audio, fx: this.fx, camera: this.r.camera, shake: (a) => this.cam.shake(a) };
     this.input = new Input(canvas);
     this.input.sensitivity = this.save.settings.sensitivity;
     this.input.onFirstGesture = () => this.audio.unlock();
@@ -246,6 +255,22 @@ export class Game {
     this.buildHud();
     this.cinema = new Cinema(ui);
     this.build = new BuildMode(this.buildHost());
+    this.lab = new Lab({
+      r: this.r,
+      fx: this.fx,
+      audio: this.audio,
+      ui,
+      modal: this.modal,
+      toasts: this.toasts,
+      input: this.input,
+      save: this.save,
+      persist: () => this.persist(),
+      reduced: () => this.reducedMotion.matches,
+      celebrate: () => this.dog.party(),
+      mow: (strip) => this.env.mow(strip),
+      exit: () => this.showTitle(),
+      settings: (back) => this.showSettings(back),
+    });
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
     document.addEventListener('visibilitychange', () => {
@@ -260,6 +285,7 @@ export class Game {
   private resize() {
     this.r.resize();
     this.fx.setScale(window.innerHeight);
+    this.lab?.resized();
   }
 
   // ================================================================== setup
@@ -428,6 +454,8 @@ export class Game {
       this.sandbox = false;
       this.newSim(PROJECT_MAP.ball_over_fence, false);
     }
+    this.lab?.close();
+    this.view.root.visible = true;
     this.mode = 'title';
     this.modal.hide();
     this.setHudVisible(false);
@@ -435,33 +463,52 @@ export class Game {
     this.cam.set('intro', true);
     this.updateTitle(0);
     const s = this.save;
-    const act = titleAction(s);
-    // A brand-new kid gets the cold open first: the rocket cart, already on the lawn.
-    this.titleGo = () => (act.resume ? this.resume() : s.seenOpening ? this.startProject(act.project!) : this.playColdOpen(true));
-    const go = btn(`${act.verb}<small>${act.sub}</small>`, () => this.titleGo?.(), 'go title-go');
-    const lock = sandboxLock(s);
-    const dockBtn = (glyph: string, label: string, onPress: () => void, cls = '') => {
-      const b = btn(`<span class="ico">${glyph}</span><span class="cap">${label}</span>`, onPress, `title-icon ${cls}`);
-      b.setAttribute('aria-label', label);
-      return b;
-    };
-    const sandbox = lock
-      ? dockBtn(`${icon('flask')}<i>${icon('lock')}</i>`, `Solve ${lock}`, () => {
-          this.audio.play('error');
-          this.toasts.show(`Solve <b>${lock}</b> to open the sandbox.`, '', 2400);
-        }, 'locked')
-      : dockBtn(icon('flask'), 'Sandbox', () => this.startSandbox());
-    sandbox.setAttribute('aria-label', lock ? `Sandbox: locked until you solve ${lock}` : 'Sandbox');
+    const next = labNext(s);
+    const stars = CHALLENGES.reduce((n, c) => n + labStars(s, c.id), 0);
+    const started = stars > 0;
+    this.titleGo = () => this.openLab(next === null ? FREE_BUILD : CHALLENGES[next].id);
+    const go = btn(next === null ? 'Free build<small>You finished the whole list</small>' : `${started ? 'Keep going' : 'Play'}<small>${next + 1}. ${CHALLENGES[next].name}</small>`, () => this.titleGo?.(), 'go title-go');
+    const dockBtn = (name: IconName, label: string, onPress: () => void) => btn(`<span class="ico">${icon(name)}</span><span class="cap">${label}</span>`, onPress, 'title-icon');
     this.titleEl.replaceChildren(
-      h('div', { class: 'title-lockup' }, h('div', { class: 'logo' }, 'BACKYARD', h('span', {}, 'LAB')), h('p', {}, 'A kid. A problem. A yard full of junk.')),
+      h('div', { class: 'title-lockup' }, h('div', { class: 'logo' }, 'BACKYARD', h('span', {}, 'LAB')), h('p', {}, 'Build it. Break it. Fix it.')),
       h(
         'div',
         { class: 'title-dock' },
         go,
-        h('div', { class: 'title-icons' }, dockBtn(icon('clipboard'), 'Projects', () => this.showProjects()), sandbox, dockBtn(icon('notebook'), 'Notebook', () => this.showNotebook()), dockBtn(icon('gear'), 'Settings', () => this.showSettings(() => this.showTitle()))),
+        h(
+          'div',
+          { class: 'title-icons' },
+          dockBtn('clipboard', 'The List', () => this.lab.showList()),
+          dockBtn('flask', 'Free build', () => this.openLab(FREE_BUILD)),
+          dockBtn('wagon', 'The yard', () => this.showYard()),
+          dockBtn('gear', 'Settings', () => this.showSettings(() => this.showTitle())),
+        ),
       ),
     );
     this.titleEl.classList.remove('hidden');
+  }
+
+  /** The other way to play: walk around the yard as the kid, find junk, solve the bigger projects. */
+  private showYard() {
+    const s = this.save;
+    const act = titleAction(s);
+    const lock = sandboxLock(s);
+    // A brand-new kid gets the cold open first: the rocket cart, already on the lawn.
+    const play = () => (act.resume ? this.resume() : s.seenOpening ? this.startProject(act.project!) : this.playColdOpen(true));
+    const back = () => this.showYard();
+    this.modal.show([
+      h('h2', {}, 'Explore the yard'),
+      h('p', {}, 'Walk around, dig parts out of the junk and help the family with bigger projects.'),
+      h(
+        'div',
+        { class: 'projects' },
+        btn(`<span>${act.verb}<br><small class="muted">${act.sub}</small></span>`, play, 'primary'),
+        btn('Projects', () => this.showProjects(back)),
+        btn(lock ? `<span>Sandbox<br><small class="muted">Solve ${lock} to open it</small></span>${icon('lock')}` : 'Sandbox', () => (lock ? this.audio.play('error') : this.startSandbox()), lock ? 'ghost' : ''),
+        btn('Lab Notebook', () => this.showNotebook(back)),
+      ),
+      h('div', { class: 'row' }, btn('Back', () => this.modal.hide())),
+    ]);
   }
 
   private hideTitle() {
@@ -564,16 +611,20 @@ export class Game {
     this.modal.show([
       h('h2', {}, 'Settings'),
       h('div', { class: 'setting' }, 'Sound', sound),
-      h('div', { class: 'setting' }, 'Thoughts & hints', hints),
+      ...(this.mode === 'lab' ? [] : [h('div', { class: 'setting' }, 'Thoughts & hints', hints)]),
       ...(this.mode === 'title' || this.wagonMission() ? [h('div', { class: 'setting' }, 'First-build tutorial', tutorial)] : []),
-      h('div', { class: 'setting' }, 'Look speed', sens),
+      ...(this.mode === 'lab' ? [] : [h('div', { class: 'setting' }, 'Look speed', sens)]),
       ...(this.mode === 'title' ? [h('div', { class: 'setting' }, 'The opening', btn('Watch it', () => this.playColdOpen(false), 'small'))] : []),
-      h(
-        'p',
-        { class: 'muted' },
-        'Desktop: WASD move · mouse look · E use · B bench · G test · T tweak · H hints · Q drop · F throw · P pull wagon · L load wagon · R reset/turn · C camera · Tab drive/walk · V replay · Space jump',
-      ),
-      h('p', { class: 'muted' }, 'Touch: left thumb moves (push far to run), right thumb looks. Buttons do the rest.'),
+      ...(this.mode === 'lab'
+        ? [h('p', { class: 'muted' }, 'Drag to look around, pinch or scroll to zoom. On a keyboard: Space is GO, Z undo, Y redo, R turn, X take off, H hint, arrows to pick a spot or drive.')]
+        : [
+            h(
+              'p',
+              { class: 'muted' },
+              'Desktop: WASD move · mouse look · E use · B bench · G test · T tweak · H hints · Q drop · F throw · P pull wagon · L load wagon · R reset/turn · C camera · Tab drive/walk · V replay · Space jump',
+            ),
+            h('p', { class: 'muted' }, 'Touch: left thumb moves (push far to run), right thumb looks. Buttons do the rest.'),
+          ]),
       h('div', { class: 'row' }, btn('Back', back)),
     ]);
   }
@@ -701,7 +752,7 @@ export class Game {
   }
 
   private sessionData(): SaveData['session'] {
-    if (this.mode === 'title' && !this.projectId && !this.sandbox) return this.save.session;
+    if ((this.mode === 'title' || this.mode === 'lab') && !this.projectId && !this.sandbox) return this.save.session;
     const machines = [...this.sim.machines.values()].filter((m) => m.id !== this.testMachine).map((m) => ({ bp: m.bp, placement: m.placement }));
     if (this.carrying) machines.push({ bp: this.carrying.bp, placement: { pos: [BENCH_ORIGIN.x + 2, 0, BENCH_ORIGIN.z], yaw: 0 } });
     return {
@@ -2271,101 +2322,9 @@ export class Game {
   }
 
   private eventFx(e: SimEvent) {
-    const A = this.audio;
-    switch (e.type) {
-      case 'impact': {
-        if (e.impulse > 0.35) A.impact(e.mat, e.other, e.impulse, e.pos);
-        const ground = e.mat === 'grass' || e.other === 'grass' || e.mat === 'dirt' || e.other === 'dirt';
-        if (e.impulse > 2 && ground) this.fx.emit('dust', e.pos.clone().setY(0.05), Math.min(14, Math.floor(e.impulse)), { speed: Math.min(3, e.impulse / 4) });
-        if (e.impulse > 3 && (e.mat === 'metal' || e.other === 'metal')) this.fx.emit('spark', e.pos, 8);
-        // Hard knocks between anything else get a small puff where they met, so a collision reads even with the sound off.
-        else if (e.impulse > 3 && !ground) this.fx.emit('dust', e.pos, Math.min(8, Math.floor(e.impulse / 2)), { speed: 0.8 });
-        if (e.impulse > 14) {
-          // Something BIG hit: you hear it, you feel it.
-          A.play('crash', e.pos, Math.min(1, e.impulse / 40));
-          const near = 1 / (1 + this.r.camera.position.distanceTo(e.pos) * 0.12);
-          this.cam.shake(Math.min(0.85, (e.impulse / 45) * near + 0.15));
-          this.fx.emit('dust', e.pos.clone().setY(Math.max(0.05, e.pos.y)), 12, { speed: 2 });
-          this.fx.emit('chip', e.pos, 8, { color: 0x8a6a44 });
-          if (e.impulse > 25) buzz(30);
-        }
-        break;
-      }
-      case 'break':
-        A.play('break', e.pos);
-        this.fx.emit('chip', e.pos, 16);
-        this.fx.emit('dust', e.pos, 8);
-        this.cam.shake(0.35);
-        break;
-      case 'snap':
-        A.play('snap', e.pos);
-        this.fx.emit('chip', e.pos, 6, { color: 0xc9a66b });
-        break;
-      case 'stick':
-        A.play('stick', e.pos);
-        break;
-      case 'unstick':
-        A.play('unstick', e.pos);
-        break;
-      case 'suck':
-        A.play('suck', e.pos);
-        break;
-      case 'unsnag':
-        A.play('snap', e.pos, 0.6);
-        this.fx.emit('chip', e.pos, 10, { color: 0x4f8a36 });
-        break;
-      case 'ignite':
-        A.play('ignite', e.pos);
-        this.fx.emit('smoke', e.pos, 20, { dir: new THREE.Vector3(0, -1, 0), speed: 2 });
-        break;
-      case 'click':
-        A.play('squeak', e.pos);
-        break;
-      case 'ding':
-        A.play('ding', e.pos);
-        break;
-      case 'toggle':
-        A.play('click', e.pos);
-        break;
-      case 'live':
-        A.play('click', e.pos, 0.6);
-        break;
-      case 'brownout':
-        A.play('brownout', e.pos);
-        break;
-      case 'batteryDead':
-        A.play('brownout', e.pos, 0.5);
-        break;
-      case 'bounce':
-        A.play('boing', e.pos);
-        break;
-      case 'jump':
-        A.play('jump', e.pos, 0.6);
-        break;
-      case 'land':
-        A.play('land', e.pos, Math.min(1, e.speed / 6));
-        if (e.speed > 4) this.fx.emit('dust', e.pos, 8);
-        break;
-      case 'pickup':
-        A.play('pickup', e.pos);
-        this.found(e.part);
-        break;
-      case 'load':
-        A.play('drop', e.pos);
-        A.impact('metal', 'wood', 1.2, e.pos);
-        this.found(e.part);
-        this.persistSoon();
-        break;
-      case 'hitch':
-        A.play('click', e.pos);
-        break;
-      case 'drop':
-        A.play('drop', e.pos);
-        break;
-      case 'throw':
-        A.play('throw', e.pos);
-        break;
-    }
+    eventFeedback(this.feel, e);
+    if (e.type === 'pickup' || e.type === 'load') this.found(e.part);
+    if (e.type === 'load') this.persistSoon();
   }
 
   private found(part: string) {
@@ -2711,7 +2670,11 @@ export class Game {
       return;
     }
     if (this.modal.open) {
-      if (k === 'escape' && this.mode !== 'title') this.modal.hide();
+      if (k === 'escape') this.modal.hide();
+      return;
+    }
+    if (this.mode === 'lab') {
+      this.lab.key(k);
       return;
     }
     if (this.mode === 'title') {
@@ -2795,6 +2758,10 @@ export class Game {
     this.last = now;
     this.time += dt;
     this.frameDt = dt;
+    if (this.mode === 'lab') {
+      this.labFrame(dt);
+      return;
+    }
     if (this.mode === 'replay') {
       this.updateHighlight(dt);
     } else if (this.mode === 'coldopen') {
@@ -2836,6 +2803,30 @@ export class Game {
       this.saveTimer -= dt;
       if (this.saveTimer <= 0) this.persist();
     }
+  }
+
+  /** The List runs its own little world on the same lawn. */
+  private labFrame(dt: number) {
+    this.lab.frame(dt, this.time);
+    this.dog.update(dt, this.time, { kid: this.lab.sideline, movers: [] });
+    this.mom.update(dt, this.time);
+    this.env.update(this.time, dt);
+    this.fx.update(dt);
+    this.r.followShadows(this.lab.focus);
+    this.r.render();
+    if (this.saveTimer > 0) {
+      this.saveTimer -= dt;
+      if (this.saveTimer <= 0) this.persist();
+    }
+  }
+
+  private openLab(id: string) {
+    this.modal.hide();
+    this.hideTitle();
+    this.mode = 'lab';
+    this.view.root.visible = false;
+    this.lab.open(id);
+    this.dog.place(this.lab.sideline, -1.2);
   }
 
   private stepSim(dt: number) {
@@ -2919,58 +2910,12 @@ export class Game {
   }
 
   private updateAudio(dt: number) {
-    for (const m of this.sim.machines.values()) {
-      if (m.state !== 'running') continue;
-      for (const p of m.parts.values()) {
-        if (!p.active) continue;
-        const pos = m.partWorldPose(p.uid)!.p;
-        for (const b of p.def.behaviors) {
-          const key = `${m.id}:${p.uid}`;
-          if (b.type === 'motor') this.audio.loop(key, 'motor', Math.min(1, Math.abs(p.cmd) + 0.2) * p.power, pos);
-          if (b.type === 'thrust' && b.watts) this.audio.loop(key, 'fan', p.cmd * p.power, pos);
-          if (b.type === 'thrust' && b.burn) this.audio.loop(key, 'rocket', 1, pos);
-          if (b.type === 'suction') this.audio.loop(key, 'vacuum', p.power, pos);
-          if (b.type === 'winch') this.audio.loop(key, 'winch', p.power, pos);
-        }
-      }
-    }
+    machineSounds(this.feel, this.sim);
     this.audio.tick(dt, this.sim.eye());
   }
 
   private updateEffects(dt: number) {
-    for (const m of this.sim.machines.values()) {
-      if (m.state !== 'running') continue;
-      for (const p of m.parts.values()) {
-        if (!p.active) continue;
-        const wp = m.partWorldPose(p.uid)!;
-        for (const b of p.def.behaviors) {
-          if (b.type === 'airflow' && Math.random() < 0.6) {
-            const dir = new THREE.Vector3(...b.axis).applyQuaternion(wp.q);
-            this.fx.emit('air', new THREE.Vector3(...b.at).applyQuaternion(wp.q).add(wp.p), 1, { dir, speed: p.cmd });
-          }
-          if (b.type === 'thrust' && b.burn) {
-            const dir = new THREE.Vector3(...b.axis).applyQuaternion(wp.q).negate();
-            const at = wp.p.clone().addScaledVector(dir, 0.2);
-            this.fx.emit('flame', at, 2, { dir, speed: 1 });
-            this.fx.emit('smoke', at, 1, { dir, speed: 1 });
-          }
-          if (b.type === 'suction' && Math.random() < 0.5) {
-            const axis = new THREE.Vector3(...b.axis).applyQuaternion(wp.q);
-            const nozzle = new THREE.Vector3(...b.at).applyQuaternion(wp.q).add(wp.p);
-            const from = nozzle.clone().addScaledVector(axis, 0.6 + Math.random() * 0.8).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5));
-            this.fx.emit('air', from, 1, { dir: nozzle.clone().sub(from).normalize(), speed: 0.8 });
-          }
-        }
-        // Tire marks from wheels rolling fast on the ground.
-        if (p.def.sockets.some((s) => s.joint === 'axle')) {
-          const r = p.def.shapes[0].r ?? 0.1;
-          if (wp.p.y < r + 0.04) {
-            const v = toV(p.body.rb.linvel()).setY(0);
-            if (v.length() > 0.8 && Math.random() < dt * 25) this.fx.mark(wp.p, v.normalize());
-          }
-        }
-      }
-    }
+    machineEffects(this.feel, this.sim, dt);
   }
 
   private updateHud() {

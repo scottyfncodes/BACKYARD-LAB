@@ -1293,7 +1293,7 @@ body.coaching .actions.lefttop { top: calc(var(--coach-b, 158px) + 10px); }
 .cine-buttons.on { display: flex; animation: pop 0.3s ease-out; }
 .cine-buttons.center { inset: 0; transform: none; width: auto; max-width: none; align-items: center; justify-content: center; bottom: auto; top: 0; height: 100%; }
 .cine-logo-card { text-align: center; color: #fff; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.4); animation: slam 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.cine-logo-card .logo { font-size: clamp(54px, 15vh, 110px); -webkit-text-stroke: 3px var(--ink); }
+.cine-logo-card .logo { font-size: clamp(34px, min(15vh, 13vw), 110px); -webkit-text-stroke: 3px var(--ink); }
 .cine-logo-card p { font-weight: 800; font-size: 18px; margin: 8px 0 16px; }
 @keyframes slam { from { transform: scale(2.6) rotate(-6deg); opacity: 0; } to { transform: scale(1) rotate(-2deg); opacity: 1; } }
 .cine-skip { position: absolute; top: calc(9vh + 10px); right: calc(12px + var(--safe-r)); opacity: 0.85; }
@@ -1312,3 +1312,205 @@ body.cinematic .toasts { z-index: 5; top: calc(9vh + 12px); }
 .toast.mom b { font-family: ui-rounded, 'Nunito', system-ui, sans-serif; font-size: 13px; letter-spacing: 0.08em; }
 .toast.mom small { font-family: ui-rounded, 'Nunito', system-ui, sans-serif; font-size: 12px; opacity: 0.7; }
 .toast.note .hand { display: block; font-size: 17px; font-weight: 700; margin-top: 4px; line-height: 1.15; }
+
+/* ================================================================ The List (src/lab)
+   Goal at the top, parts at the bottom, the machine in between. One green button does the exciting thing. */
+.lab { position: fixed; inset: 0; pointer-events: none !important; }
+.lab-top {
+  position: absolute;
+  top: calc(10px + var(--safe-t));
+  left: calc(10px + var(--safe-l));
+  right: calc(10px + var(--safe-r));
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 460px) 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.lab-top > .btn { pointer-events: auto; justify-self: start; min-height: 46px; font-size: 15px; }
+.lab-top > .lab-hint { justify-self: end; background: #fff1b8; }
+.lab-goal {
+  pointer-events: auto;
+  grid-column: 2;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 8px 14px 9px;
+  text-align: center;
+  line-height: 1.2;
+}
+.lab-goal b { font-size: 14px; font-weight: 900; color: #a34a00; }
+.lab-goal p { margin: 1px 0 0; font-size: 18px; font-weight: 900; text-wrap: balance; }
+.lab-goal small { font-size: 13px; font-weight: 700; color: #6b563c; }
+.lab-stars { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; font-size: 13px; font-weight: 800; color: #6b563c; }
+.lab-stars span { display: inline-flex; align-items: center; gap: 4px; }
+.lab-stars svg.i { width: 16px; height: 16px; vertical-align: 0; }
+.lab .got svg.i, .lab-row .got svg.i { fill: #ffc02e; color: var(--ink); }
+.lab-goal b.lab-live { display: block; font-size: 26px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lab-clock { font-size: 14px; font-weight: 800; color: #6b563c; font-variant-numeric: tabular-nums; }
+
+.lab-tip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.lab-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lab-bottom > * { pointer-events: auto; }
+.lab-tools {
+  width: min(100%, 860px);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 calc(10px + var(--safe-r)) 0 calc(10px + var(--safe-l));
+  pointer-events: none !important;
+}
+.lab-tools .btn { pointer-events: auto; }
+.lab-undo { display: flex; gap: 6px; }
+.lab-undo .btn { width: 46px; min-width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; }
+/* Nothing to undo yet: no button yet. */
+.lab-undo .btn:disabled { visibility: hidden; }
+.lab-context { flex: 1; display: flex; flex-wrap: wrap-reverse; justify-content: center; align-items: center; gap: 6px; }
+.lab-context .btn { min-height: 46px; font-size: 15px; }
+.lab .btn.on { background: var(--tape); }
+.lab-name { flex-basis: 100%; text-align: center; font-weight: 900; font-size: 15px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.45); order: 9; }
+.btn.lab-go { min-width: 104px; min-height: 68px; font-size: 28px; border-radius: 20px; padding: 6px 18px; }
+.btn.go.danger { background: var(--red); }
+.btn.lab-go.ready { animation: wanted 0.9s ease-in-out infinite; }
+.lab-tray {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 14px calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l));
+  background: #4a3420;
+  border-top: 4px solid var(--ink);
+}
+.lab-tray::-webkit-scrollbar { display: none; }
+/* Centred while it fits, scrolls from the left when it does not. */
+.lab-tray::before, .lab-tray::after { content: ''; flex: 1; }
+.lab-tray .slot { font-family: inherit; color: inherit; width: 88px; height: 100px; padding: 2px 3px 6px; touch-action: pan-x; cursor: grab; }
+.lab-tray .slot img { width: 64px; height: 64px; }
+.lab-tray .slot .name { font-size: 12px; min-height: 26px; display: grid; place-items: center; }
+.lab-tray .slot.empty { opacity: 1; background: #b9a68a; }
+.lab-tray .slot.empty img { opacity: 0.35; }
+.lab-tray .slot.empty .count { background: #6b563c; }
+
+/* What just happened, and what to do about it. Sits on the tray, never over the machine. */
+.lab-card {
+  width: min(calc(100vw - 20px), 480px);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 12px 14px 14px;
+  animation: lab-up 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes lab-up { from { transform: translateY(24px); opacity: 0; } }
+.lab-card h2 { margin: 0; font-size: 24px; line-height: 1.1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.lab-card h2 small { font-size: 14px; font-weight: 800; color: #6b563c; }
+.lab-card p { margin: 0; }
+.lab-says { font-size: 18px; font-weight: 800; line-height: 1.3; text-wrap: pretty; }
+.lab-learn { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.lab-learn b { display: block; font-weight: 900; color: #a34a00; }
+.lab-card .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lab-card .row .btn { flex: 1 1 auto; min-height: 50px; font-size: 16px; padding: 8px 12px; }
+.lab-won-stars { list-style: none; margin: 12px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lab-won-stars li { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 13px; font-weight: 800; line-height: 1.2; color: #6b563c; }
+.lab-won-stars li.got { color: var(--ink); }
+.lab-won-stars svg.i { width: 52px; height: 52px; stroke-width: 1.7; }
+.lab-won-stars li:not(.got) svg.i { color: #b9a68a; }
+.lab-won-stars li.fresh svg.i { animation: lab-stamp 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(0.2s + var(--n) * 0.26s); }
+@keyframes lab-stamp { from { transform: scale(2.4) rotate(-24deg); opacity: 0; } }
+
+/* While it runs there is nothing to build with: just STOP. */
+.lab[data-phase='run'] .lab-tray, .lab[data-phase='miss'] .lab-tray, .lab[data-phase='won'] .lab-tray,
+.lab[data-phase='run'] .lab-undo, .lab[data-phase='miss'] .lab-tools, .lab[data-phase='won'] .lab-tools { display: none; }
+.lab[data-phase='run'] .lab-bottom, .lab[data-phase='miss'] .lab-bottom, .lab[data-phase='won'] .lab-bottom { padding-bottom: calc(14px + var(--safe-b)); }
+/* The card has the story now; let the view have the room. */
+.lab[data-phase='won'] .lab-goal { visibility: hidden; }
+.lab[data-phase='run'] .lab-tools { justify-content: flex-end; }
+.lab.intro .lab-tools, .lab.intro .lab-tip { visibility: hidden; }
+
+/* The List itself */
+.card.list { width: min(94vw, 460px); display: flex; flex-direction: column; overflow: hidden; }
+.lab-list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.lab-list-head h2 { font-size: 28px; }
+.lab-list-head span { font-weight: 800; font-size: 15px; color: #6b563c; }
+.lab-list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; margin: 4px -10px 0; padding: 0 10px; -webkit-overflow-scrolling: touch; }
+.btn.lab-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid rgba(47, 36, 24, 0.16);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 6px 4px;
+  font-size: 18px;
+  touch-action: pan-y;
+}
+.btn.lab-row:active, .btn.lab-row.pressed { transform: none; background: var(--paper2); }
+.lab-row .n { width: 26px; text-align: right; color: #a34a00; font-variant-numeric: tabular-nums; }
+.lab-row .t { flex: 1; white-space: normal; }
+.lab-row small { display: block; font-size: 13px; font-weight: 700; color: #6b563c; }
+.lab-row .s { display: flex; color: #b9a68a; font-size: 18px; }
+.lab-row.locked .t, .lab-row.locked .n { color: #8d7a60; }
+.lab-row.here { background: var(--paper2); }
+.lab-row.free { border-bottom: 0; }
+.card.list .row { margin-top: 12px; }
+.card.list .row .btn { padding: 8px 10px; }
+
+@media (hover: hover) {
+  .lab-tray .slot:hover { background: #ffefc9; }
+  .lab-tray .slot.active:hover { background: #ffe39a; }
+  .btn.lab-row:hover { background: var(--paper2); }
+}
+.btn:focus-visible, .slot:focus-visible { outline: 4px solid var(--blue); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  .lab-top { grid-template-columns: 1fr 1fr; }
+  .lab-goal { grid-column: 1 / -1; grid-row: 2; }
+  .lab-tools { padding-left: 10px; padding-right: 10px; }
+}
+/* A phone on its side: everything one size down, and the tray gives the machine its room back. */
+@media (max-height: 480px) {
+  .lab-goal { padding: 4px 12px 5px; }
+  .lab-goal p { font-size: 15px; }
+  .lab-goal b { font-size: 12px; }
+  .lab-stars { font-size: 12px; margin-top: 1px; }
+  .lab-tray { padding-top: 10px; padding-bottom: calc(6px + var(--safe-b)); }
+  .lab-tray .slot { width: 86px; height: 72px; }
+  .lab-tray .slot img { width: 42px; height: 42px; }
+  .lab-tools { width: 100%; }
+  .btn.lab-go { min-height: 56px; font-size: 24px; }
+  .lab-bottom { gap: 6px; }
+  .lab-won-stars { margin: 6px 0; }
+  .lab-won-stars svg.i { width: 34px; height: 34px; }
+  .lab-card { padding: 8px 12px 10px; }
+  .lab-card .row { margin-top: 8px; }
+  .lab[data-phase='won'] .lab-bottom, .lab[data-phase='miss'] .lab-bottom { align-items: flex-end; padding-right: calc(10px + var(--safe-r)); }
+  .lab[data-phase='won'] .lab-card, .lab[data-phase='miss'] .lab-card { width: 400px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-card, .lab-won-stars li.fresh svg.i, .btn.lab-go.ready, .lab-tray .slot.wanted { animation: none; }
+  .lab-tray .slot.wanted { box-shadow: 0 0 0 4px var(--orange); }
+}
