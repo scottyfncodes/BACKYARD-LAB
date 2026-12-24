@@ -1428,7 +1428,7 @@ export class Lab {
       this.rig.speed = this.phase === 'run' ? 6 : 2.5;
       if (this.steered && this.phase === 'run') s = this.chase(t);
       else if (upward) s = { at: new THREE.Vector3(this.ch.mat[0], Math.max(o.y + (g.y + 0.6) / 2, at.y * 0.6), 0), radius: Math.max((g.y + 0.6) / 2 + 0.2, at.y * 0.6), yaw: -0.45, pitch: 0.12 };
-      else if (g.kind === 'land') {
+      else if (g.kind === 'land' && g.subject !== 'prize') {
         const goal = this.goalPoint();
         const mid = o.clone().lerp(goal, 0.5).setY(0.9);
         s = { at: mid, radius: THREE.MathUtils.clamp(at.distanceTo(mid) + 0.5, 1.8, 3.2), yaw: -0.3, pitch: 0.22 };
