@@ -90,6 +90,31 @@ export interface LinkRt {
   fromTether?: number; // connection index
 }
 
+/**
+ * What one side of a steered machine is told to do. Steering takes over from speed, so stick hard over turns
+ * even flat out: the inside wheels back up. Nearly stopped, they would only drag and stall the turn, so they
+ * either keep rolling or reverse.
+ */
+function drive(rc: RCInput, side: number): number {
+  const go = rc.throttle * (1 - 0.8 * Math.abs(rc.steer * side));
+  const swing = 2 * rc.steer * side;
+  const cmd = go - swing;
+  const inside = go * swing > 0 && Math.abs(go + swing) > 0.4;
+  if (!inside || Math.abs(cmd) >= 0.4) return cmd;
+  return Math.sign(go) * (cmd * Math.sign(go) > 0.25 ? 0.4 : -0.4);
+}
+
+/** How heavy a body feels when pushed at a point: spinning counts as well as moving. */
+function pointMass(rb: RigidBody, at: Vector3): number {
+  const m = rb.mass();
+  return m / (1 + (m * at.distanceToSquared(toV(rb.worldCom()))) / leastInertia(rb));
+}
+
+function leastInertia(rb: RigidBody): number {
+  const i = rb.principalInertia();
+  return Math.max(1e-6, Math.min(i.x, i.y, i.z));
+}
+
 export interface GrabRt {
   part: number;
   partLocal: Vector3; // point in the part frame
@@ -97,6 +122,8 @@ export interface GrabRt {
   otherLocal: Vector3; // point in the other body's frame
   hold: number;
   source: 'sticky' | 'suction';
+  /** Tape is a patch, so it also stops what it holds from rolling: the turn between the two when they stuck. */
+  turn?: Quaternion;
   over: number;
 }
 
@@ -561,7 +588,7 @@ export class MachineInstance {
     const clamp = (x: number) => Math.max(-1, Math.min(1, x));
     switch (m.mode) {
       case 'drive':
-        return flip * m.sign * clamp(rc.throttle - rc.steer * m.side);
+        return flip * m.sign * clamp(drive(rc, m.side));
       case 'turret':
         return flip * m.sign * rc.steer;
       case 'throttle':
@@ -828,7 +855,9 @@ export class MachineInstance {
       const rbA = part.body.rb;
       const va = toV(rbA.velocityAtPoint({ x: pa.x, y: pa.y, z: pa.z }));
       const vb = toV(g.other.velocityAtPoint({ x: pb.x, y: pb.y, z: pb.z }));
-      const mr = reducedMass(rbA.mass(), g.other.isDynamic() ? g.other.mass() : Infinity);
+      // Held off-centre, a light ball turns more easily than it moves. Ignore that and the hold
+      // overcorrects, winds the ball up and throws it off its own tape.
+      const mr = reducedMass(pointMass(rbA, pa), g.other.isDynamic() ? pointMass(g.other, pb) : Infinity);
       const k = stableStiffness(4000, mr, dt);
       const c = criticalDamping(k, mr, 0.8);
       const F = pa.clone().sub(pb).multiplyScalar(k).add(va.sub(vb).multiplyScalar(c));
@@ -843,6 +872,18 @@ export class MachineInstance {
       } else g.over = Math.max(0, g.over - dt);
       g.other.addForceAtPoint({ x: F.x, y: F.y, z: F.z }, { x: pb.x, y: pb.y, z: pb.z }, true);
       rbA.addForceAtPoint({ x: -F.x, y: -F.y, z: -F.z }, { x: pa.x, y: pa.y, z: pa.z }, true);
+      if (g.turn) {
+        const inertia = reducedMass(leastInertia(rbA), g.other.isDynamic() ? leastInertia(g.other) : Infinity);
+        const kt = stableStiffness(20, inertia, dt);
+        const off = wp.q.clone().multiply(g.turn).multiply(op.q.clone().invert());
+        if (off.w < 0) off.set(-off.x, -off.y, -off.z, -off.w);
+        const T = new Vector3(off.x, off.y, off.z)
+          .multiplyScalar(2 * kt)
+          .add(toV(rbA.angvel()).sub(toV(g.other.angvel())).multiplyScalar(criticalDamping(kt, inertia, 0.8)))
+          .clampLength(0, g.hold * 0.1);
+        g.other.addTorque({ x: T.x, y: T.y, z: T.z }, true);
+        rbA.addTorque({ x: -T.x, y: -T.y, z: -T.z }, true);
+      }
       part.extForce += Math.min(mag, g.hold);
       return true;
     });
@@ -930,6 +971,7 @@ export class MachineInstance {
               otherLocal: transformPoint(invertPose(op), wp.p),
               hold: sticky.hold,
               source: 'sticky',
+              turn: wp.q.clone().invert().multiply(op.q),
               over: 0,
             });
             this.host.emit({ type: 'stick', pos: wp.p, machine: this.id });

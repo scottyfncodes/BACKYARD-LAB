@@ -6,6 +6,7 @@ import { fitsAt, place, seatOf, spots, tiePoints, turn, turnable, twinOf } from 
 import { matchBuild, nextStep, startBuild } from '../src/lab/steps';
 import { addLink, Builder, blueprintBounds, clone, detach, findPart, liftOntoBench, newBlueprint, partPose, restOnBench, type Blueprint } from '../src/sim/blueprint';
 import { initPhysics } from '../src/sim/physics';
+import { emptyInput } from '../src/sim/simulation';
 import { cargoSpot, explain, readyToRun, Trial, type RunStats } from '../src/sim/trial';
 import { steerTo } from './helpers';
 
@@ -301,5 +302,57 @@ describe('the pool', () => {
     const p = t.cargo!.rb.translation();
     expect(Math.hypot(p.x + 1.6, p.z)).toBeLessThan(1.1);
     t.free();
+  });
+});
+
+describe('driving by remote', () => {
+  const fetch = CHALLENGES.find((c) => c.id === 'fetch')!;
+  const cartOut = () => {
+    const bp = fetch.solve();
+    liftOntoBench(bp);
+    const t = new Trial(fetch, bp);
+    t.go();
+    return { t, rx: bp.parts.find((p) => p.def === 'rc_receiver')!.uid };
+  };
+
+  it('turns wherever the stick is, hardest when it is hard over, even flat out', () => {
+    const turned = (throttle: number, steer: number) => {
+      const { t, rx } = cartOut();
+      const inp = emptyInput();
+      inp.rc.throttle = throttle;
+      inp.rc.steer = steer;
+      for (let i = 0; i < 240; i++) t.step(inp);
+      const f = new Vector3(0, 0, 1).applyQuaternion(t.machine!.partWorldPose(rx)!.q);
+      t.free();
+      return Math.atan2(f.z, f.x) * Math.sign(steer) * 57.3;
+    };
+    expect(turned(1, 1)).toBeGreaterThan(60);
+    expect(turned(1, -1)).toBeGreaterThan(60);
+    // No dead spot on the way over, where the inside wheels would just drag.
+    for (const steer of [0.2, 0.3, 0.36, 0.42, 0.5, 0.7]) expect(turned(1, steer), `stick at ${steer}`).toBeGreaterThan(12);
+  });
+
+  it('keeps hold of the ball all the way home, for someone who steers a little late', () => {
+    for (const [speed, lag] of [[0.8, 1], [1, 12], [1, 24]]) {
+      const { t, rx } = cartOut();
+      let inp = emptyInput();
+      let had = false;
+      for (let i = 0; t.state === 'running'; i++) {
+        const ball = t.props[0].item.rb;
+        const held = t.machine!.grabs.length > 0;
+        if (i % lag === 0) {
+          const b = ball.translation();
+          inp = steerTo(t.machine!, rx, held ? new Vector3(fetch.mat[0] - 0.6, 0, 0) : new Vector3(b.x, 0, b.z), speed);
+        }
+        expect(had && !held).toBe(false);
+        // Taped on, so it slides along with the cart. It does not wind itself up.
+        if (held) expect(new Vector3().copy(ball.angvel() as Vector3).length()).toBeLessThan(15);
+        had = held;
+        t.step(inp);
+      }
+      expect(t.state).toBe('won');
+      expect(t.stats.time).toBeLessThan(30);
+      t.free();
+    }
   });
 });
