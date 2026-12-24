@@ -7,14 +7,17 @@ import {
   blueprintMass,
   commitPlacement,
   computeAttach,
+  detach,
   findPart,
   liftOntoBench,
   linkWorldEnds,
   partPose,
   placeFree,
+  reattach,
   removePart,
   validateBlueprint,
   type Blueprint,
+  type Piece,
   type Placement,
 } from '../sim/blueprint';
 import { shapeHalf, shapeLocalPose, v3 } from '../sim/geom';
@@ -82,10 +85,8 @@ export interface BuildHost {
 interface MoveState {
   uid: number;
   snapshot: Blueprint;
-  oldRoot: { p: THREE.Vector3; q: THREE.Quaternion };
-  parts: Blueprint['parts'];
-  connections: Blueprint['connections'];
-  links: Blueprint['links'];
+  /** The part and everything riding on it, off the machine while it is being moved. */
+  piece: Piece;
 }
 
 interface Holding {
@@ -299,7 +300,7 @@ export class BuildMode {
     const n = bp.parts.length;
     const mv = this.holding?.moving;
     if (mv) {
-      this.stats.innerHTML = `Moving: ${this.escape(getPart(this.holding!.def).name)}<small>${mv.parts.length > 1 ? `with ${mv.parts.length - 1} attached` : 'arrows to move, ✔ to drop'}</small>`;
+      this.stats.innerHTML = `Moving: ${this.escape(getPart(this.holding!.def).name)}<small>${mv.piece.parts.length > 1 ? `with ${mv.piece.parts.length - 1} attached` : 'arrows to move, ✔ to drop'}</small>`;
       this.renderTop();
       this.renderTray();
       this.renderTools();
@@ -638,20 +639,20 @@ export class BuildMode {
     this.clearHolding(false);
     this.select(null);
     const d = getPart(def);
-    const settings = moving ? moving.parts.find((p) => p.uid === moving.uid)?.settings : undefined;
+    const settings = moving ? moving.piece.parts.find((p) => p.uid === moving.uid)?.settings : undefined;
     this.holding = { def, spin: settings?.spin ?? 0, tilt: settings?.tilt ?? 0, socket: settings?.mount ?? d.sockets[0]?.id, manual: false, moving };
     if (!d.link) {
       this.ghost = new THREE.Group();
       // The ghost carries everything attached to the part being moved.
-      const rootInv = moving ? { p: moving.oldRoot.p.clone(), q: moving.oldRoot.q.clone().invert() } : null;
-      const members = moving ? moving.parts.filter((p) => !getPart(p.def).link) : [{ uid: -1, def, p: [0, 0, 0], q: [0, 0, 0, 1] } as Blueprint['parts'][number]];
+      const rootInv = moving ? { p: moving.piece.from.p.clone(), q: moving.piece.from.q.clone().invert() } : null;
+      const members = moving ? moving.piece.parts.filter((p) => !getPart(p.def).link) : [{ uid: -1, def, p: [0, 0, 0], q: [0, 0, 0, 1] } as Blueprint['parts'][number]];
       for (const m of members) {
         const g = partMesh(m.def);
         const str = g.getObjectByName('string');
         if (str) str.visible = false;
         if (rootInv) {
           const pp = partPose(m);
-          g.position.copy(pp.p.sub(moving!.oldRoot.p).applyQuaternion(rootInv.q));
+          g.position.copy(pp.p.sub(moving!.piece.from.p).applyQuaternion(rootInv.q));
           g.quaternion.copy(rootInv.q.clone().multiply(pp.q));
         }
         this.ghost.add(g);
@@ -685,7 +686,7 @@ export class BuildMode {
   /** Where the aim starts: over the moved part, on top of the machine, or mid-bench. */
   private defaultCursor(moving?: MoveState): { x: number; y: number } {
     let at: THREE.Vector3;
-    if (moving) at = moving.oldRoot.p.clone();
+    if (moving) at = moving.piece.from.p.clone();
     else if (this.bp.parts.length) {
       // Stack it on top of the machine, in the middle: the most natural first guess, and a steady one.
       const b = blueprintBounds(this.bp);
@@ -1095,90 +1096,28 @@ export class BuildMode {
   // ------------------------------------------------------------------ moving placed parts
 
   /** Everything attached (directly or through others) onto this part. */
-  private descendants(uid: number): Set<number> {
-    const set = new Set([uid]);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const c of this.bp.connections) {
-        if (set.has(c.a) && !set.has(c.b)) {
-          set.add(c.b);
-          grew = true;
-        }
-      }
-    }
-    return set;
-  }
-
   private startMove(uid: number) {
     const root = findPart(this.bp, uid);
     if (!root) return;
     const snapshot = clone(this.bp);
-    const set = this.descendants(uid);
-    const parts = this.bp.parts.filter((p) => set.has(p.uid));
-    const connections = this.bp.connections.filter((c) => set.has(c.a) && set.has(c.b));
-    const links = this.bp.links.filter((l) => set.has(l.a.part) || set.has(l.b.part));
-    for (const l of links) {
-      const lp = findPart(this.bp, l.part);
-      if (lp) parts.push(lp);
-    }
-    const linkParts = new Set(links.map((l) => l.part));
-    this.bp.parts = this.bp.parts.filter((p) => !set.has(p.uid) && !linkParts.has(p.uid));
-    this.bp.connections = this.bp.connections.filter((c) => !set.has(c.a) && !set.has(c.b));
-    this.bp.links = this.bp.links.filter((l) => !links.includes(l));
+    const piece = detach(this.bp, uid)!;
     const rp = partPose(root);
     const at = this.toScreen(rp.p);
     this.view.rebuild();
     this.rebuildProxies();
-    this.startHolding(root.def, { uid, snapshot, oldRoot: { p: rp.p, q: rp.q }, parts, connections, links }, at);
+    this.startHolding(root.def, { uid, snapshot, piece }, at);
   }
 
   /** Drop a moved part (and everything riding on it) at a new placement. */
   private commitMove(pl: Placement) {
-    const mv = this.holding!.moving!;
-    const inv = mv.oldRoot.q.clone().invert();
-    const dq = pl.pose.q.clone().multiply(inv);
-    const move = (v: THREE.Vector3) => v.sub(mv.oldRoot.p).applyQuaternion(dq).add(pl.pose.p);
-    for (const p of mv.parts) {
-      const pp = partPose(p);
-      const np = move(pp.p);
-      const nq = dq.clone().multiply(pp.q);
-      p.p = [np.x, np.y, np.z];
-      p.q = [nq.x, nq.y, nq.z, nq.w];
-      const auto = (pl as Placement & { auto?: { socket?: string; spin: number } }).auto;
-      if (p.uid === mv.uid) p.settings = { ...p.settings, mount: auto?.socket ?? this.holding!.socket, spin: auto?.spin ?? this.holding!.spin, tilt: auto ? 0 : this.holding!.tilt };
-    }
-    for (const c of mv.connections) {
-      const a = move(v3(c.anchor));
-      c.anchor = [a.x, a.y, a.z];
-      if (c.axis) {
-        const ax = v3(c.axis).applyQuaternion(dq);
-        c.axis = [ax.x, ax.y, ax.z];
-      }
-    }
-    this.bp.parts.push(...mv.parts);
-    this.bp.connections.push(...mv.connections);
-    if (pl.conn) {
-      this.bp.connections.push({
-        a: pl.conn.target,
-        b: mv.uid,
-        kind: pl.conn.kind,
-        anchor: [pl.conn.anchor.x, pl.conn.anchor.y, pl.conn.anchor.z],
-        axis: pl.conn.axis ? [pl.conn.axis.x, pl.conn.axis.y, pl.conn.axis.z] : undefined,
-        tether: pl.conn.tether,
-      });
-    }
+    const h = this.holding!;
+    const auto = (pl as Placement & { auto?: { socket?: string; spin: number } }).auto;
     // Ropes that can no longer reach come off and go back on the shelf.
-    for (const l of mv.links) {
-      this.bp.links.push(l);
-      const def = getPart(findPart(this.bp, l.part)!.def);
-      const [a, b] = linkWorldEnds(this.bp, l);
-      if (def.link && a.distanceTo(b) > def.link.maxSpan) {
-        for (const d of removePart(this.bp, l.part)) this.host.stash.give(d);
-        this.host.toasts.show(`The ${def.name.toLowerCase()} couldn't reach any more`, 'bad');
-      }
+    for (const d of reattach(this.bp, h.moving!.piece, pl, { mount: auto?.socket ?? h.socket, spin: auto?.spin ?? h.spin, tilt: auto ? 0 : h.tilt })) {
+      this.host.stash.give(d);
+      this.host.toasts.show(`The ${getPart(d).name.toLowerCase()} couldn't reach any more`, 'bad');
     }
-    this.holding!.moving = undefined;
+    h.moving = undefined;
   }
 
   private preview() {

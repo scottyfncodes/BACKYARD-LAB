@@ -135,6 +135,8 @@ export function socketUp(def: PartDef, socketId: string): Vector3 {
   return perpendicular(v3(s.normal));
 }
 
+const onString = (def: PartDef) => def.sockets.some((s) => s.joint === 'tether');
+
 function penetrationAgainst(bp: Blueprint, def: PartDef, at: Pose, skip: Set<number>): { uid: number; depth: number } {
   const mine = partOBBs(def, at, 0.004);
   const mb = obbBounds(mine);
@@ -143,6 +145,8 @@ function penetrationAgainst(bp: Blueprint, def: PartDef, at: Pose, skip: Set<num
     if (skip.has(other.uid)) continue;
     const odef = PART_MAP[other.def];
     if (!odef || odef.link) continue;
+    // Balloons bunch up: they squash past each other and drift apart by themselves.
+    if (onString(def) && onString(odef)) continue;
     const theirs = partOBBs(odef, partPose(other), 0.004);
     // Cheap box test first; most parts are nowhere near each other.
     const tb = obbBounds(theirs);
@@ -365,6 +369,79 @@ export function removePart(bp: Blueprint, uid: number): string[] {
     }
   }
   return removed;
+}
+
+/** A part lifted off a machine together with everything mounted on it. */
+export interface Piece {
+  root: number;
+  from: Pose;
+  parts: BPPart[];
+  connections: BPConnection[];
+  links: BPLink[];
+}
+
+/** Take a part (and whatever is riding on it) off the blueprint, ready to go back on somewhere else. */
+export function detach(bp: Blueprint, uid: number): Piece | null {
+  const root = findPart(bp, uid);
+  if (!root) return null;
+  const set = new Set([uid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of bp.connections) {
+      if (!set.has(c.a) || set.has(c.b)) continue;
+      set.add(c.b);
+      grew = true;
+    }
+  }
+  const links = bp.links.filter((l) => set.has(l.a.part) || set.has(l.b.part));
+  for (const l of links) set.add(l.part);
+  const piece: Piece = {
+    root: uid,
+    from: partPose(root),
+    parts: bp.parts.filter((p) => set.has(p.uid)),
+    connections: bp.connections.filter((c) => set.has(c.a) && set.has(c.b)),
+    links,
+  };
+  bp.parts = bp.parts.filter((p) => !set.has(p.uid));
+  bp.connections = bp.connections.filter((c) => !set.has(c.a) && !set.has(c.b));
+  bp.links = bp.links.filter((l) => !links.includes(l));
+  return piece;
+}
+
+/** Put a detached piece back at a new placement. Returns the ropes that could no longer reach and came off. */
+export function reattach(bp: Blueprint, piece: Piece, pl: Placement, settings?: PartSettings): string[] {
+  const dq = pl.pose.q.clone().multiply(piece.from.q.clone().invert());
+  const move = (v: Vector3) => v.sub(piece.from.p).applyQuaternion(dq).add(pl.pose.p);
+  for (const p of piece.parts) {
+    const pp = partPose(p);
+    p.p = arr3(move(pp.p));
+    p.q = arr4(dq.clone().multiply(pp.q));
+    if (p.uid === piece.root && settings) p.settings = { ...p.settings, ...settings };
+  }
+  for (const c of piece.connections) {
+    c.anchor = arr3(move(v3(c.anchor)));
+    if (c.axis) c.axis = arr3(v3(c.axis).applyQuaternion(dq));
+  }
+  bp.parts.push(...piece.parts);
+  bp.connections.push(...piece.connections);
+  if (pl.conn) {
+    bp.connections.push({
+      a: pl.conn.target,
+      b: piece.root,
+      kind: pl.conn.kind,
+      anchor: arr3(pl.conn.anchor),
+      axis: pl.conn.axis ? arr3(pl.conn.axis) : undefined,
+      tether: pl.conn.tether,
+    });
+  }
+  const dropped: string[] = [];
+  for (const l of piece.links) {
+    bp.links.push(l);
+    const def = getPart(findPart(bp, l.part)!.def);
+    const [a, b] = linkWorldEnds(bp, l);
+    if (def.link && a.distanceTo(b) > def.link.maxSpan) dropped.push(...removePart(bp, l.part));
+  }
+  return dropped;
 }
 
 /** Groups of parts joined by connections (not by links). */

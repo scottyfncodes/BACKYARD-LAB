@@ -23,6 +23,8 @@ export interface MachineHost {
   emit(e: SimEvent): void;
   dynamicTargets(): DynTarget[];
   ownerOfBody(rb: RigidBody): Owner | undefined;
+  /** Moving air (m/s). */
+  wind?: Vector3;
 }
 
 export interface RCInput {
@@ -753,6 +755,7 @@ export class MachineInstance {
       }
       const cda = part.def.drag ?? 0.01;
       const v = toV(rb.velocityAtPoint({ x: wp.p.x, y: wp.p.y, z: wp.p.z }));
+      if (this.host.wind) v.sub(this.host.wind);
       const sp = v.length();
       if (sp < 0.3) continue;
       const f = v.multiplyScalar(-0.6 * cda * sp);
