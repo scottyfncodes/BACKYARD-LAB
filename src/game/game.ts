@@ -241,6 +241,7 @@ export class Game {
     this.input.sensitivity = this.save.settings.sensitivity;
     this.input.onFirstGesture = () => this.audio.unlock();
     this.input.onKey = (k) => this.key(k);
+    this.input.tabIsPlay = () => !this.modal.open && (this.mode === 'explore' || this.mode === 'carry') && this.running && this.anyReceiver();
     canvas.addEventListener('click', () => {
       this.audio.unlock();
       if ((this.mode === 'explore' || this.mode === 'carry') && !this.modal.open) this.input.lockPointer();

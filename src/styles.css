@@ -1539,6 +1539,7 @@ body.cinematic .toasts { z-index: 5; top: calc(9vh + 12px); }
   .lab-tray .slot.active:hover { background: #ffe39a; }
   .btn.lab-pin:not(.locked):hover { background: #fffdf6; }
 }
+.card:focus { outline: none; }
 .btn:focus-visible, .slot:focus-visible { outline: 4px solid var(--blue); outline-offset: 2px; }
 
 @media (max-width: 700px) {

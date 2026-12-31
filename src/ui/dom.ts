@@ -126,7 +126,7 @@ export class Modal {
   open = false;
   constructor(parent: HTMLElement) {
     this.el = h('div', { class: 'modal hidden' });
-    this.card = h('div', { class: 'card' });
+    this.card = h('div', { class: 'card', tabindex: '-1' });
     this.el.appendChild(this.card);
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
@@ -137,6 +137,8 @@ export class Modal {
     this.card.replaceChildren(...content);
     this.el.classList.remove('hidden');
     this.open = true;
+    // Tab carries on from here, not from whatever is behind it.
+    this.card.focus({ preventScroll: true });
   }
   hide() {
     this.el.classList.add('hidden');
