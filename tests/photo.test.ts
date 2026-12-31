@@ -22,7 +22,7 @@ describe('what the kid writes under a photo', () => {
     expect(noteFor(free, run({ far: 3, speed: 8 }))).toBe('29 km/h. For real.');
     expect(noteFor(free, run({ height: 6.2 }))).toBe('It went 6 metres UP.');
     expect(noteFor(free, run({ downed: 9 }))).toBe('Got 9 cans.');
-    expect(noteFor(free, run({ far: -5 }))).toBe('It did not go. I like it anyway.');
+    expect(noteFor(free, run({ far: -5 }))).toBe('It did not go far. I like it anyway.');
   });
 
   it('owns up when something came off, win or not', () => {

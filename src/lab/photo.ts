@@ -33,7 +33,7 @@ export function noteFor(ch: Challenge, s: RunStats | null): string {
   if (s.downed > 5) return `Got ${s.downed} cans.`;
   if (kmh >= 25) return `${kmh} km/h. For real.`;
   if (far > 1.5) return `Went ${far.toFixed(0)} metres on its own.`;
-  return s.time < 1 ? 'Here it goes.' : 'It did not go. I like it anyway.';
+  return s.time < 1 ? 'Here it goes.' : 'It did not go far. I like it anyway.';
 }
 
 /** Everything the picture is about: the machine as it is right now, and whatever it was carrying, chasing or holding up. */
