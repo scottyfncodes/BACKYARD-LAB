@@ -825,6 +825,7 @@ export class Lab {
   private bank(): { gained: [boolean, boolean] } {
     if (this.banked) return this.banked;
     const s = this.run!.trial.stats;
+    this.photo ??= this.expose();
     this.banked = labFinish(this.host.save, this.ch.id, [this.ch.stars[0].test(s), this.ch.stars[1].test(s)], s.time, this.photo);
     this.host.persist();
     return this.banked;
@@ -862,7 +863,7 @@ export class Lab {
         next === null ? btn('Free build', () => this.open(FREE_BUILD), 'go') : btn(`Next: ${CHALLENGES[next].name}`, () => this.open(CHALLENGES[next].id), 'go'),
       ),
     );
-    this.card.className = `lab-card won ${this.photo ? 'shot' : ''}`;
+    this.card.className = 'lab-card won';
     this.layout();
   }
 
@@ -1153,7 +1154,7 @@ export class Lab {
       const b = btn(
         `<span class="pic">${photo ? `<img src="${photo}" alt="" draggable="false">` : planSvg(c)}${lock ? icon('lock') : ''}</span><span class="t"><b>${i + 1}.</b> ${c.name}</span>${lock ? `<small>Finish ${lock} more</small>` : `<span class="s" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((k) => `<i class="${k < n ? 'got' : ''}">${icon('star')}</i>`).join('')}</span>`}`,
         () => (lock ? this.host.audio.play('error') : pick(c.id)),
-        `lab-pin ${photo ? 'photo' : ''} ${lock ? 'locked' : ''} ${this.active && this.ch === c ? 'here' : ''}`,
+        `lab-pin ${lock ? 'locked' : ''} ${this.active && this.ch === c ? 'here' : ''}`,
       );
       if (lock) b.setAttribute('aria-disabled', 'true');
       return b;
