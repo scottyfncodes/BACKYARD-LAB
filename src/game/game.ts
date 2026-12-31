@@ -269,7 +269,7 @@ export class Game {
       save: this.save,
       persist: () => this.persist(),
       reduced: () => this.reducedMotion.matches,
-      celebrate: () => this.dog.party(),
+      dog: this.dog,
       mow: (strip) => this.env.mow(strip),
       exit: () => this.showTitle(),
       enter: (id) => this.openLab(id),
@@ -501,7 +501,7 @@ export class Game {
     const sag = (i: number) => Math.round(Math.sin((Math.PI * (i + 1)) / (pics.length + 1)) * 14);
     const line = btn('<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1Q50 33 100 1"/></svg>', () => this.lab.showList(), 'title-line');
     line.setAttribute('aria-label', 'Photos of your machines. Open The List');
-    line.append(...pics.map(({ photo }, i) => h('span', { style: `--sag:${sag(i)}px;--tilt:${[-3, 2.5, -1.5, 3, -2.5][i]}deg` }, h('img', { src: photo, alt: '', draggable: 'false' }))));
+    line.append(...pics.map((photo, i) => h('span', { style: `--sag:${sag(i)}px;--tilt:${[-3, 2.5, -1.5, 3, -2.5][i]}deg` }, h('img', { src: photo, alt: '', draggable: 'false' }))));
     return [line];
   }
 

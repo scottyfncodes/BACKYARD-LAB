@@ -1,0 +1,12 @@
+{
+  "public/icons/*.png": {
+    "license": "LicenseRef-Project-Owned",
+    "first_party": true,
+    "source": "Drawn for Backyard Lab in scripts/icon.svg and rendered by scripts/gen-icons.mjs"
+  },
+  "public/apple-touch-icon.png": {
+    "license": "LicenseRef-Project-Owned",
+    "first_party": true,
+    "source": "Drawn for Backyard Lab in scripts/icon.svg and rendered by scripts/gen-icons.mjs"
+  }
+}

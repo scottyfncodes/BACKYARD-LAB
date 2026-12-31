@@ -34,6 +34,8 @@ export interface Challenge {
   hint: string;
   /** What you just used, in plain words. Shown once you have done it. */
   learn: { term: string; line: string };
+  /** What the kid writes under the photo of the machine that did it. */
+  brag?: string;
   /** Middle of the build mat. */
   mat: V3;
   solids: SolidDef[];
@@ -137,6 +139,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Roll your cart past the finish line.',
     hint: 'It is dragging its nose. Two wheels on the front should do it.',
     learn: { term: 'Rolling', line: 'Wheels swap sliding for rolling, and rolling wastes far less push.' },
+    brag: 'No engine. It just went.',
     mat: [-5, 0.9, 0],
     solids: [deck(-6.2, -4, 0.9), ramp(-4, 0.9, -0.8, 0)],
     shove: 1.2,
@@ -157,6 +160,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Get the ball over the bumps and past the line. It has to stay on.',
     hint: 'A ball on a flat plank rolls right off. Give it something to sit in.',
     learn: { term: 'Containment', line: 'The cart stops, the ball keeps going. That is inertia, and walls beat it.' },
+    brag: 'Did not drop it once.',
     mat: [-5, 1.1, 0],
     solids: [deck(-6.2, -4, 1.1), ramp(-4, 1.1, -0.8, 0), bump(1, 0.04), bump(2.4, 0.04)],
     cargo: 'playground_ball',
@@ -174,6 +178,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Knock over at least 12 paint cans.',
     hint: 'A narrow cart makes a narrow hole. Try something wide across the front.',
     learn: { term: 'Momentum', line: 'Heavier and faster both hit harder. Wider hits more of them.' },
+    brag: 'Down they all go.',
     mat: [-5, 1.1, 0],
     solids: [deck(-6.2, -4, 1.1), ramp(-4, 1.1, -0.8, 0)],
     props: pyramid(3, 5),
@@ -195,6 +200,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'No hill this time. Drive to the finish line.',
     hint: 'Motor on the side of the plank, wheel on the motor, battery anywhere on board.',
     learn: { term: 'Power', line: 'The battery feeds the motor, the motor turns the wheel, the grass does the rest.' },
+    brag: 'It drives itself.',
     mat: [-5, 0, 0],
     solids: [],
     goal: { kind: 'reach', subject: 'machine', x: 3 },
@@ -214,6 +220,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Build a bridge so the battery wagon can cross.',
     hint: 'Stand a crate in the gap, then lay planks across the top.',
     learn: { term: 'Support', line: 'A plank is strong where something stands under it. Shorter spans, stronger bridge.' },
+    brag: 'The wagon made it.',
     mat: [(BRIDGE.from + BRIDGE.to) / 2, 0, 0],
     solids: [deck(-8, -5.6, 1.4), ramp(-5.6, 1.4, -3.2, BRIDGE.high), deck(-3.2, BRIDGE.from, BRIDGE.high), deck(BRIDGE.to, 5.5, BRIDGE.low)],
     rover: {
@@ -237,6 +244,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Drive up both steps and past the line.',
     hint: 'Little wheels bump into a step. A big wheel can roll up it.',
     learn: { term: 'Wheel size', line: 'A wheel can only climb a step that is lower than its axle.' },
+    brag: 'It climbs stairs. Stairs!',
     mat: [-4, 0, 0],
     solids: [deck(0, 0.8, 0.1), deck(0.8, 6, 0.2)],
     goal: { kind: 'reach', subject: 'machine', x: 3.5, minY: 0.2 },
@@ -252,6 +260,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Build 2.5 m high and stay standing in the wind for 5 seconds.',
     hint: 'Skinny at the top, heavy at the bottom.',
     learn: { term: 'Centre of gravity', line: 'Weight down low is hard to tip. Big flat sides up high catch the wind.' },
+    brag: 'Taller than Dad.',
     mat: [-1, 0, 0],
     solids: [],
     wind: [10, 0, 0],
@@ -274,6 +283,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Jump the paddling pool and land on the far side.',
     hint: 'Lay a bottle rocket flat on top, nose pointing at the pool.',
     learn: { term: 'Thrust', line: 'The rocket throws water backwards, and the water throws the cart forwards.' },
+    brag: 'It flew. For real.',
     mat: [-5, 0, 0],
     solids: [ramp(-1, 0, 1, 0.55), deck(1, 1.06, 0.55), { kind: 'cyl', pos: [2.15, 0, 0], r: 0.95, h: 0.22, mat: 'plastic', vis: 'c_pool' }, deck(3.2, 7.5, 0.4)],
     goal: { kind: 'reach', subject: 'machine', x: 4, minY: 0.4 },
@@ -289,6 +299,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'The motors are all busy. Get to the finish with a fan.',
     hint: 'The fan blows one way and pushes the other. Point the breeze behind you.',
     learn: { term: 'Reaction', line: 'Push the air back and it pushes you forward. Every push has a partner.' },
+    brag: 'It runs on its own wind.',
     mat: [-5, 0, 0],
     solids: [],
     goal: { kind: 'reach', subject: 'machine', x: 5 },
@@ -308,6 +319,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Float the cake up to the treehouse, 2.5 m high.',
     hint: 'Each bunch lifts about a third of a kilo. Put the cake in something light.',
     learn: { term: 'Buoyancy', line: 'Balloons go up when they lift more than everything hanging off them weighs.' },
+    brag: 'The cake flew. The cake!',
     mat: [-1, 0, 0],
     solids: [],
     cargo: 'cake',
@@ -331,6 +343,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Drive out, grab the ball and bring it back to the mat.',
     hint: 'The remote brain lets you steer. A wad of tape on the nose does the grabbing.',
     learn: { term: 'Steering', line: 'Spin one side faster than the other and you turn. Tanks do it too.' },
+    brag: 'Beats Biscuit at fetch.',
     mat: [-4, 0, 0],
     solids: [],
     props: [{ part: 'playground_ball', pos: [3, 0.12, 1.2], tag: 'prize' }],
@@ -353,6 +366,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Fling the ball over the fence and into the pool.',
     hint: 'Bungees pull one end of the arm down, so the other end flies up. More bungees, more fling.',
     learn: { term: 'Stored energy', line: 'Stretching a bungee saves up your effort. Letting go spends it all at once.' },
+    brag: 'Straight in the pool.',
     mat: [-4, 0, 0],
     solids: [
       { kind: 'box', pos: [-3.05, 0.25, 0], half: [0.04, 0.25, 1.4], mat: 'wood', vis: 'c_fence' },
@@ -384,6 +398,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Cross the whole yard in under 5 seconds.',
     hint: 'Same motor, bigger wheel: every turn covers more ground.',
     learn: { term: 'Gearing', line: 'Big wheels trade pushing power for speed. So do the high gears on a bike.' },
+    brag: 'Nobody could keep up.',
     mat: [-5, 0, 0],
     solids: [],
     goal: { kind: 'reach', subject: 'machine', x: 10 },
@@ -398,6 +413,7 @@ export const CHALLENGES: Challenge[] = [
     ask: 'Over the bumps, up the step, up the ramp. Do not lose the cake.',
     hint: 'Everything you know: big wheels, two motors, and a bucket for the cake.',
     learn: { term: 'Engineering', line: 'Build it, break it, change one thing, go again. That is the whole job.' },
+    brag: 'The cake is fine.',
     mat: [-5, 0, 0],
     solids: [bump(-2.8, 0.045), bump(-1.9, 0.045), deck(-0.6, 0.8, 0.1), ramp(0.8, 0.1, 3.2, 0.9), deck(3.2, 8, 0.9)],
     cargo: 'cake',
