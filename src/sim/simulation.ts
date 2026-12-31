@@ -70,6 +70,8 @@ export interface Wagon {
   half: V3;
   /** Handle length: kid centre to wagon centre. */
   tow: number;
+  /** Where the kid has walked while pulling, oldest first: the way round a corner. */
+  trail: Vector3[];
 }
 
 export interface SimOptions {
@@ -340,6 +342,7 @@ export class Simulation implements MachineHost {
       w.rb.setTranslation({ x: p[0] + back.x, y: p[1] + 0.01, z: p[2] + back.z }, true);
       w.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
       w.rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      w.trail = [];
     }
   }
 
@@ -533,7 +536,7 @@ export class Simulation implements MachineHost {
     const collider = this.physics.world.createCollider(cd, rb);
     this.physics.tags.set(collider.handle, { owner: { kind: 'wagon' }, mat: bp ? 'wood' : 'metal' });
     this.bodyOwner.set(rb.handle, { kind: 'wagon' });
-    this.wagon = { rb, collider, load: [], hitched: false, bp, frame, half, tow: frame?.tow ?? WAGON.tow };
+    this.wagon = { rb, collider, load: [], hitched: false, bp, frame, half, tow: frame?.tow ?? WAGON.tow, trail: [] };
   }
 
   /**
@@ -650,8 +653,19 @@ export class Simulation implements MachineHost {
     const w = this.wagon;
     if (!w || w.hitched === on) return;
     w.hitched = on;
+    w.trail = [];
     if (on) w.rb.wakeUp();
     this.emit({ type: 'hitch', pos: toV(w.rb.translation()), on });
+  }
+
+  /** Could the wagon roll straight from here to there, both sides clearing the walls? */
+  private wagonFits(from: Vector3, to: Vector3): boolean {
+    const side = new Vector3(to.z - from.z, 0, from.x - to.x);
+    if (side.lengthSq() < 1e-6) return true;
+    side.setLength(this.wagon!.half[0] + 0.06);
+    // Above kerbs and the deck edge: those it bumps over.
+    const y = from.y + 0.34;
+    return [1, -1].every((k) => !this.physics.blockedByStatic(from.clone().addScaledVector(side, k).setY(y), to.clone().addScaledVector(side, k).setY(y)));
   }
 
   private stepWagon() {
@@ -670,9 +684,20 @@ export class Simulation implements MachineHost {
     // Snagged on something, or the kid climbed away: the handle slips out of their hand.
     if (len > w.tow + 1.4 || kid.y - p.y > 2.2) {
       this.hitchWagon(false);
+      this.emit({ type: 'wagonSlip', pos: p });
       return;
     }
-    const dir = len > 1e-4 ? d.divideScalar(len) : new Vector3(0, 0, -1).applyQuaternion(toQ(rb.rotation()));
+    const last = w.trail[w.trail.length - 1];
+    if (!last || last.distanceTo(kid) > 0.2) w.trail.push(kid.clone());
+    if (w.trail.length > 24) w.trail.shift();
+    // A wall corner between us: follow the way the kid walked instead of cutting across it.
+    if (!this.wagonFits(p, kid)) {
+      const via = [...w.trail].reverse().find((c) => this.wagonFits(p, c));
+      const lag = via ? via.distanceTo(p) + via.distanceTo(kid) - w.tow : 0;
+      if (via && lag > 0) kid.copy(p).add(via.clone().sub(p).setY(0).setLength(lag + w.tow));
+      d.set(kid.x - p.x, 0, kid.z - p.z);
+    }
+    const dir = len > 1e-4 ? d.normalize() : new Vector3(0, 0, -1).applyQuaternion(toQ(rb.rotation()));
     // Trail the kid at handle length (and roll back if they back into it).
     const v = kid.clone().addScaledVector(dir, -w.tow).sub(p).setY(0).multiplyScalar(10);
     if (v.length() > WAGON.maxSpeed) v.setLength(WAGON.maxSpeed);

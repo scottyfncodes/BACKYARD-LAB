@@ -13,6 +13,7 @@ Fourteen short challenges, each about one idea: rolling, keeping a load on board
 - **A miss is one sentence.** *"Nothing is making it go yet, and part of it is on the ground."* It says what happened and leaves the fix to you (`explain` in `src/sim/trial.ts`).
 - **Help is there when asked for.** Hint gives a nudge in words. **Show me** builds a working answer one step at a time, starting from what is already on the mat, and hands back at any point (`src/lab/steps.ts`).
 - **Three stars:** one for doing it, two for doing it with something extra (fewer parts, faster, nothing snapped off). They add up over several tries. The first three challenges are open, and each one finished opens another, so there are always a few to choose from.
+- **The machine gets its picture taken.** Every win snaps a photo of the machine doing it (`src/lab/photo.ts`). Until then a challenge hangs on The List as a blueprint, drawn from the course's own numbers (`src/lab/plan.ts`); after that, as your photo. The latest five are pegged on a line across the title screen. Photos are small JPEGs in the save, and the first thing dropped if storage fills up.
 
 A challenge is data (`src/data/challenges.ts`): the course, the box of parts, a goal, two extra stars, a hint, the idea in a sentence and one working answer. The engine only checks the goal, so any machine that does the job counts.
 
@@ -96,7 +97,7 @@ Everything is data. The engine never checks which part or solution you used.
 src/
   data/     parts, materials, world layout, challenges, projects (all data)
   sim/      headless deterministic simulation (Rapier, fixed 120 Hz)
-  lab/      The List: building by touch, spots and pairs, Show me, camera
+  lab/      The List: building by touch, spots and pairs, Show me, camera, photos and plans
   game/     modes, workbench, camera director, replay, run journal, save
   render/   procedural meshes, backyard, challenge courses, particles, thumbnails
   audio/    fully synthesised physical audio (no samples)

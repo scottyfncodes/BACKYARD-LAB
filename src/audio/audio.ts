@@ -305,6 +305,12 @@ export class Audio {
       case 'beepGo':
         this.tone(d, t, 1320, 0.4, 0.3, 'square');
         break;
+      case 'shutter':
+        // Click-clack, then the little motor pushing the picture out.
+        this.noiseBurst(d, t, 0.025, 4200, 2, 0.6);
+        this.noiseBurst(d, t + 0.07, 0.03, 2600, 2, 0.45);
+        this.tone(d, t + 0.16, 210, 0.45, 0.1, 'sawtooth', 240);
+        break;
       case 'stamp':
         // KA-CHUNK.
         this.tone(d, t, 110, 0.25, 0.8, 'sine', 50);

@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { cart, CHALLENGES, type Challenge } from '../src/data/challenges';
 import { getPart } from '../src/data/parts';
 import { fitsAt, place, seatOf, spots, tiePoints, turn, turnable, twinOf } from '../src/lab/fit';
+import { planSvg } from '../src/lab/plan';
 import { matchBuild, nextStep, startBuild } from '../src/lab/steps';
 import { addLink, Builder, blueprintBounds, clone, detach, findPart, liftOntoBench, newBlueprint, partPose, restOnBench, type Blueprint } from '../src/sim/blueprint';
 import { initPhysics } from '../src/sim/physics';
@@ -130,6 +131,24 @@ describe('the list', () => {
         expect(addLink(bp, 'bungee', from, to).ok).toBe(true);
       }
       expect(attempt(ch, bp).state).toBe('won');
+    }
+  });
+});
+
+describe('the plans on the wall', () => {
+  it('every challenge has its own, drawn inside the paper, with the size of the job on it', () => {
+    const plans = CHALLENGES.map(planSvg);
+    expect(new Set(plans).size).toBe(CHALLENGES.length);
+    for (const svg of plans) {
+      expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+      expect(svg).toMatch(/class="size"[^>]*>[^<]+</);
+      // Absolute starting points stay on the 100 x 100 sheet.
+      for (const [, x, y] of svg.matchAll(/M(-?[\d.]+) (-?[\d.]+)/g)) {
+        expect(Number(x)).toBeGreaterThanOrEqual(0);
+        expect(Number(x)).toBeLessThanOrEqual(100);
+        expect(Number(y)).toBeGreaterThanOrEqual(0);
+        expect(Number(y)).toBeLessThanOrEqual(100);
+      }
     }
   });
 });

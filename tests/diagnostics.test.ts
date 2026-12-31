@@ -45,6 +45,16 @@ describe('test results come from what the physics did', () => {
     expect(g(report, 'power')!).toBeGreaterThan(0.9);
   });
 
+  it('a fan that tears itself off a perfectly good battery: the joint is the story, not the battery', () => {
+    const b = new Builder('kicker');
+    b.on('box_fan', 'back', b.free('battery_car'), [0, 0, 0.09], [0, 0, 1]);
+    const { stats, report } = trial(PROJECT_MAP.dog_ball, b.bp, -7.4, 11.2, -Math.PI / 2, 4);
+    expect(stats.breaks).toBeGreaterThan(0);
+    expect(stats.dead).toBe(false);
+    expect(report.observation).toMatch(/came off/);
+    expect(report.observation).not.toMatch(/battery couldn|ran flat/);
+  });
+
   it('a vacuum on a crate with the little battery: the power gauge says why', () => {
     const b = new Builder('weak vac');
     const crate = b.free('crate');

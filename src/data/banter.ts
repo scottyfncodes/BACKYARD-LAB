@@ -3,7 +3,7 @@
  * kitchen. Personality, not instruction: none of it is a hint, and none of it
  * ever calls a test a failure.
  */
-export type KidCue = 'go' | 'ignite' | 'break' | 'crash' | 'fast' | 'fly' | 'brownout' | 'bounce' | 'pet' | 'dogBark' | 'success';
+export type KidCue = 'go' | 'ignite' | 'break' | 'crash' | 'fast' | 'fly' | 'brownout' | 'wagonSlip' | 'bounce' | 'pet' | 'dogBark' | 'success';
 export type MomCue = 'crash' | 'ignite' | 'success' | 'book';
 
 export const KID_LINES: Record<KidCue, string[]> = {
@@ -14,6 +14,7 @@ export const KID_LINES: Record<KidCue, string[]> = {
   fast: ['Look at it GO!', 'Whoa whoa WHOA!', 'Fast. Too fast? Just fast enough?', 'Zoom!'],
   fly: ['It’s FLYING!', 'Up, up… and…', 'Is it supposed to go that high?', 'Look at that air!'],
   brownout: ['Come on, battery…', 'It’s running out of juice.', 'Sounds tired. Needs more power?'],
+  wagonSlip: ['It’s stuck on something. The handle slipped out of my hand.', 'Hey, the wagon’s caught on something.'],
   bounce: ['Boing.', 'Ha! Bouncy.', 'Sproing!'],
   pet: ['Good boy, Biscuit.', 'Who’s my lab assistant? You are!', 'Biscuit approves of this project.', 'Okay, okay, I love you too.', 'Best dog. Best engineer’s dog.'],
   dogBark: ['Not now, Biscuit, I’m doing science.', 'Biscuit thinks it’s a toy.', 'Biscuit, that’s my machine!', 'Yes, Biscuit, I see it too.'],

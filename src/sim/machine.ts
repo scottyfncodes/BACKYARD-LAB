@@ -127,6 +127,8 @@ export interface GrabRt {
   over: number;
 }
 
+const isBattery = (d?: PartDef) => !!d?.behaviors.some((b) => b.type === 'battery');
+
 interface CompRt {
   uids: number[];
   live: boolean;
@@ -654,7 +656,9 @@ export class MachineInstance {
       if (res.demandWatts > 0) {
         const pos = this.partWorldPose(comp.uids[0])!.p;
         if (batteries.length === 0 || batteries.every((b) => b.st.energy <= 0)) {
-          if (!comp.warnedDead) {
+          // A fan torn off its battery has not got a flat battery: the break is the story there.
+          const tornOff = batteries.length === 0 && [...this.parts.values()].some((p) => isBattery(p.def));
+          if (!comp.warnedDead && !tornOff) {
             comp.warnedDead = true;
             this.host.emit({ type: 'batteryDead', pos, machine: this.id });
           }
@@ -1017,6 +1021,8 @@ export class MachineInstance {
       }
     }
     for (const c of this.comps) {
+      // A piece that broke away from its battery says nothing about how well the battery is coping.
+      if (any && !c.uids.some((u) => isBattery(this.parts.get(u)?.def))) continue;
       demand += c.demand;
       if (c.demand > 0) factor = Math.min(factor, c.factor);
     }
