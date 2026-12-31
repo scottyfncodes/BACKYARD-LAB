@@ -4,8 +4,8 @@
   --paper2: #f6e7c8;
   --tape: #f2d27a;
   --orange: #ff8a1a;
-  --red: #e0452f;
-  --blue: #2a8fe0;
+  --red: #c93a26;
+  --blue: #1f74bb;
   --green: #3aa65a;
   --shadow: 0 4px 0 rgba(47, 36, 24, 0.35);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -57,8 +57,9 @@ html, body {
   white-space: nowrap;
 }
 .btn.pressed, .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(47, 36, 24, 0.35); }
-.btn.primary { background: var(--orange); color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
-.btn.go { background: var(--green); color: #fff; font-size: 22px; min-height: 64px; padding: 10px 26px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
+/* Ink on the bright ones, white on the dark ones: every label reads at 4.5:1 or better. */
+.btn.primary { background: var(--orange); }
+.btn.go { background: var(--green); font-size: 22px; min-height: 64px; padding: 10px 26px; }
 .btn.danger { background: var(--red); color: #fff; }
 .btn.blue { background: var(--blue); color: #fff; }
 .btn.small { min-height: 42px; padding: 6px 12px; font-size: 14px; border-radius: 12px; }
@@ -305,7 +306,7 @@ svg.i { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-wi
 .title-line img { display: block; width: 100%; aspect-ratio: 1; }
 .title-dock { width: min(100%, 420px); display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .btn.title-go { min-height: 76px; font-size: 28px; line-height: 1.05; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-.btn.title-go small { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; opacity: 0.9; text-shadow: none; }
+.btn.title-go small { font-size: 13px; font-weight: 800; letter-spacing: 0.04em; }
 .title-icons { display: flex; justify-content: center; gap: 12px; }
 .title-icons .btn.title-icon { width: auto; min-width: 62px; }
 .btn.title-icon {
@@ -336,7 +337,7 @@ svg.i { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-wi
   font-style: normal;
 }
 .btn.title-icon .ico svg.i { width: 26px; height: 26px; stroke-width: 2.3; }
-.btn.title-icon .cap { font-size: 12px; font-weight: 900; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); white-space: nowrap; }
+.btn.title-icon .cap { font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 0 2px var(--ink), 0 1px 2px var(--ink), 0 0 6px var(--ink); white-space: nowrap; }
 .btn.title-icon.pressed .ico { transform: translateY(2px); box-shadow: 0 1px 0 rgba(47, 36, 24, 0.35); }
 .btn.title-icon.pressed, .btn.title-icon:active { transform: none; box-shadow: none; }
 .btn.title-icon.locked .ico { background: rgba(246, 231, 200, 0.85); border-style: dashed; filter: grayscale(0.7); }
@@ -1455,8 +1456,16 @@ body.cinematic .toasts { z-index: 5; top: calc(9vh + 12px); }
 .polaroid { margin: 0; background: #fdfaf2; padding: 9px 9px 3px; border-radius: 3px; box-shadow: 0 1px 0 rgba(47, 36, 24, 0.25), 0 8px 18px rgba(47, 36, 24, 0.38); }
 .polaroid img { display: block; width: 100%; aspect-ratio: 1; background: #1d1a16; }
 .polaroid figcaption { text-align: center; font-weight: 700; font-size: min(20px, 2.8vh); line-height: 1.1; padding: 5px 0; text-wrap: balance; }
+.polaroid figcaption small { display: block; font-size: 0.82em; font-weight: 700; color: #6b563c; }
 .lab-shot { width: min(190px, 28vh); margin: calc(-1 * min(118px, 16vh)) auto 8px; transform: rotate(-2.4deg); animation: lab-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
 .lab-shot img { animation: lab-develop 1.5s ease-out both; }
+/* One you took yourself: it develops in the corner while the machine carries on, then goes up on the wall. */
+.lab-print { position: fixed; right: calc(12px + var(--safe-r)); top: calc(180px + var(--safe-t)); width: 136px; pointer-events: none; transform: rotate(3deg); animation: lab-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15) both, lab-away 0.5s ease-in 2.9s forwards; }
+.lab-print img { animation: lab-develop 1.5s ease-out both; }
+@keyframes lab-away { to { transform: translate(40px, -260px) rotate(-8deg); opacity: 0; } }
+.polaroid.big { width: min(100%, 340px, 52vh); margin: 0 auto 16px; padding: 12px 12px 4px; transform: rotate(-1.2deg); }
+.polaroid.big figcaption { font-size: 26px; padding: 8px 0 10px; }
+.lab-pin .t.hand { font-size: 16px; font-weight: 700; }
 @keyframes lab-pop { from { transform: translateY(70px) rotate(6deg); opacity: 0; } }
 @keyframes lab-develop { from { filter: brightness(0.2) sepia(0.9) contrast(0.7); } }
 
@@ -1547,6 +1556,13 @@ body.cinematic .toasts { z-index: 5; top: calc(9vh + 12px); }
   .lab-goal { grid-column: 1 / -1; grid-row: 2; }
   .lab-tools { padding-left: 10px; padding-right: 10px; }
 }
+/* The narrowest phones: undo sits over redo so GO keeps its whole self on the screen, and the print stays clear of the tip. */
+@media (max-width: 380px) {
+  .lab-undo { flex-direction: column; }
+  .lab-print { width: 100px; }
+  .lab-bottom { z-index: 1; }
+  .lab-print figcaption { font-size: 15px; }
+}
 /* A phone on its side: everything one size down, and the tray gives the machine its room back. */
 @media (max-height: 480px) {
   .lab-goal { padding: 4px 12px 5px; }
@@ -1567,10 +1583,11 @@ body.cinematic .toasts { z-index: 5; top: calc(9vh + 12px); }
   .lab-card { position: relative; }
   .lab-shot { position: absolute; right: calc(100% - 5px); bottom: 6px; width: 138px; margin: 0; }
   .polaroid figcaption { font-size: 16px; }
+  .lab-print { top: calc(64px + var(--safe-t)); width: 118px; }
   .lab[data-phase='won'] .lab-bottom, .lab[data-phase='miss'] .lab-bottom { align-items: flex-end; padding-right: calc(10px + var(--safe-r)); }
   .lab[data-phase='won'] .lab-card, .lab[data-phase='miss'] .lab-card { width: 400px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lab-card, .lab-shot, .lab-shot img, .lab-won-stars li.fresh svg.i, .btn.lab-go.ready, .lab-tray .slot.wanted { animation: none; }
+  .lab-card, .lab-shot, .lab-shot img, .lab-print, .lab-print img, .lab-won-stars li.fresh svg.i, .btn.lab-go.ready, .lab-tray .slot.wanted { animation: none; }
   .lab-tray .slot.wanted { box-shadow: 0 0 0 4px var(--orange); }
 }

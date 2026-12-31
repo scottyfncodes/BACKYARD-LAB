@@ -153,6 +153,20 @@ export class Dog {
     this.group.position.copy(this.pos);
   }
 
+  /** Over there for exactly one picture, looking at something. Then he is back where he was, none the wiser. */
+  pose(at: THREE.Vector3, look: THREE.Vector3, shoot: () => void) {
+    const { group, head } = this;
+    const was = [group.position.clone(), group.rotation.y, head.rotation.x, head.rotation.y] as const;
+    const to = look.clone().sub(at);
+    group.position.copy(at);
+    group.rotation.y = Math.atan2(to.x, to.z) + 0.5;
+    head.rotation.set(THREE.MathUtils.clamp(-Math.atan2(to.y - 0.6, Math.hypot(to.x, to.z)), -0.6, 0.3), -0.5, 0);
+    shoot();
+    group.position.copy(was[0]);
+    group.rotation.y = was[1];
+    head.rotation.set(was[2], was[3], 0);
+  }
+
   /** Sit still somewhere and watch (the cold open). */
   sitAt(p: THREE.Vector3, look: THREE.Vector3) {
     this.place(p, Math.atan2(look.x - p.x, look.z - p.z));

@@ -33,6 +33,16 @@ export interface LabDone {
   extra: [boolean, boolean];
   best: number;
   photo?: string;
+  /** When the photo was taken. */
+  at?: number;
+}
+
+/** A photo the player took of something they built just because. */
+export interface Snap {
+  photo: string;
+  name: string;
+  note: string;
+  at: number;
 }
 
 export interface LabSave {
@@ -43,6 +53,8 @@ export interface LabSave {
   last: string | null;
   /** Free build records. */
   records: { speed: number; far: number; height: number };
+  /** Photos from free build, latest last. */
+  snaps: Snap[];
 }
 
 /** Where a machine was last set down to test, and where the kid stood to watch. */
@@ -83,7 +95,7 @@ export function defaultSave(): SaveData {
     book: { found: false, revealed: [], read: [] },
     tutorial: { done: false },
     seenOpening: false,
-    lab: { done: {}, builds: {}, last: null, records: { speed: 0, far: 0, height: 0 } },
+    lab: { done: {}, builds: {}, last: null, records: { speed: 0, far: 0, height: 0 }, snaps: [] },
     session: null,
   };
 }
@@ -167,6 +179,8 @@ const CHAPTER_IDS = new Set<string>(CHAPTERS.map((c) => c.id));
 
 /** A small picture this game took itself: inline JPEG and nothing else, so nothing in storage can make the page fetch anything. */
 export const MAX_PHOTO = 60_000;
+/** As many free build photos as fit on the wall, and comfortably in the browser's storage. */
+export const MAX_SNAPS = 24;
 const isPhoto = (x: unknown): x is string => typeof x === 'string' && x.length <= MAX_PHOTO && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x);
 
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -181,10 +195,11 @@ function parseLab(x: unknown): LabSave {
   const l = x as Record<string, unknown>;
   for (const [id, v] of Object.entries((l.done ?? {}) as Record<string, unknown>)) {
     if (!LAB_IDS.has(id) || !v || typeof v !== 'object') continue;
-    const e = v as { extra?: unknown; best?: unknown; photo?: unknown };
+    const e = v as { extra?: unknown; best?: unknown; photo?: unknown; at?: unknown };
     const extra = Array.isArray(e.extra) ? e.extra : [];
     out.done[id] = { extra: [extra[0] === true, extra[1] === true], best: isNum(e.best) && e.best > 0 ? e.best : 0 };
     if (isPhoto(e.photo)) out.done[id].photo = e.photo;
+    if (isNum(e.at)) out.done[id].at = e.at;
   }
   for (const [id, v] of Object.entries((l.builds ?? {}) as Record<string, unknown>)) {
     const bp = LAB_IDS.has(id) ? parseBlueprint(v) : null;
@@ -193,6 +208,10 @@ function parseLab(x: unknown): LabSave {
   if (typeof l.last === 'string' && LAB_IDS.has(l.last)) out.last = l.last;
   const r = l.records as Record<string, unknown> | undefined;
   if (r && typeof r === 'object') for (const k of ['speed', 'far', 'height'] as const) if (isNum(r[k]) && (r[k] as number) > 0) out.records[k] = r[k] as number;
+  if (Array.isArray(l.snaps)) {
+    const words = (w: unknown) => (typeof w === 'string' ? w.slice(0, 60) : '');
+    for (const v of l.snaps as Partial<Snap>[]) if (isPhoto(v?.photo) && out.snaps.length < MAX_SNAPS) out.snaps.push({ photo: v.photo, name: words(v.name), note: words(v.note), at: isNum(v.at) ? v.at : 0 });
+  }
   return out;
 }
 
@@ -252,13 +271,22 @@ export function writeSave(data: SaveData, store: KV | null = typeof localStorage
     store?.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {
-    // Storage is full. Pictures are the only big thing in here, and stars matter more.
-    try {
-      store?.setItem(SAVE_KEY, JSON.stringify(data, (k, v) => (k === 'photo' ? undefined : v)));
-      return true;
-    } catch {
-      return false;
+    // Storage is full. Pictures are the only big thing in here, and stars matter more. Let them go
+    // one at a time, oldest first: wins can be won again, so the ones the player took go last.
+    const lab = { ...data.lab, done: { ...data.lab.done }, snaps: [...data.lab.snaps] };
+    const wins = Object.keys(lab.done).filter((id) => lab.done[id].photo);
+    while (wins.length || lab.snaps.length) {
+      const id = wins.shift();
+      if (id) lab.done[id] = { ...lab.done[id], photo: undefined };
+      else lab.snaps.shift();
+      try {
+        store?.setItem(SAVE_KEY, JSON.stringify({ ...data, lab }));
+        return true;
+      } catch {
+        // Still too big: one more.
+      }
     }
+    return false;
   }
 }
 
@@ -358,9 +386,17 @@ export function labStars(save: SaveData, id: string): number {
   return d ? 1 + Number(d.extra[0]) + Number(d.extra[1]) : 0;
 }
 
-/** Pictures of the machines that did it, latest first. */
-export function labPhotos(save: SaveData): { id: string; photo: string }[] {
-  return Object.entries(save.lab.done).flatMap(([id, d]) => (d.photo ? [{ id, photo: d.photo }] : [])).reverse();
+/** Every picture there is, latest first, whatever it was taken of. */
+export function labPhotos(save: SaveData): string[] {
+  const wins = Object.values(save.lab.done).flatMap((d) => (d.photo ? [{ photo: d.photo, at: d.at ?? 0 }] : []));
+  return [...wins, ...save.lab.snaps].reverse().sort((a, b) => b.at - a.at).map((p) => p.photo);
+}
+
+/** Keep a free build photo. False when the wall is full: nothing already up there is ever thrown away to make room. */
+export function keepSnap(save: SaveData, snap: Snap): boolean {
+  if (save.lab.snaps.length >= MAX_SNAPS || !isPhoto(snap.photo)) return false;
+  save.lab.snaps.push(snap);
+  return true;
 }
 
 /** Record a finish. Stars add up over tries: nobody has to get them all in one go. */
@@ -371,8 +407,8 @@ export function labFinish(save: SaveData, id: string, extra: [boolean, boolean],
     best: was?.best ? Math.min(was.best, time) : time,
   };
   // The newest picture goes up; if the camera missed this one, the last one stays.
-  if (isPhoto(photo)) now.photo = photo;
-  else if (was?.photo) now.photo = was.photo;
+  if (isPhoto(photo)) Object.assign(now, { photo, at: Date.now() });
+  else if (was?.photo) Object.assign(now, { photo: was.photo, at: was.at });
   // Out and back in, so the latest finish is always last.
   delete save.lab.done[id];
   save.lab.done[id] = now;

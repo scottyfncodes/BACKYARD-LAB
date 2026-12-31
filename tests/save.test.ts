@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Builder } from '../src/sim/blueprint';
 import { CHALLENGES } from '../src/data/challenges';
 import { PARTS } from '../src/data/parts';
-import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepWagon, labFinish, labLock, labNext, labPhotos, labStars, loadSave, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
+import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepSnap, keepWagon, labFinish, labLock, labNext, labPhotos, labStars, loadSave, MAX_SNAPS, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
 import { wagonBlueprint } from './helpers';
 
 class MemStore {
@@ -193,17 +193,47 @@ describe('the list', () => {
   });
 
   it('keeps a photo of the newest machine for each challenge, latest first, through a reload', () => {
+    let now = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => ++now);
     const jpg = (s: string) => `data:image/jpeg;base64,${s}`;
     const store = new MemStore();
     const s = defaultSave();
     labFinish(s, 'downhill', [false, false], 5, jpg('AAAA'));
     labFinish(s, 'strike', [false, false], 5, jpg('BBBB'));
     labFinish(s, 'plug', [false, false], 5);
-    expect(labPhotos(s).map((p) => p.id)).toEqual(['strike', 'downhill']);
+    expect(labPhotos(s)).toEqual([jpg('BBBB'), jpg('AAAA')]);
     labFinish(s, 'downhill', [true, false], 4, jpg('CCCC'));
     labFinish(s, 'strike', [true, false], 4); // the camera missed this one
     writeSave(s, store);
-    expect(labPhotos(loadSave(store))).toEqual([{ id: 'strike', photo: jpg('BBBB') }, { id: 'downhill', photo: jpg('CCCC') }]);
+    expect(labPhotos(loadSave(store))).toEqual([jpg('CCCC'), jpg('BBBB')]);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps free build photos through a reload, hung in the order they were all taken', () => {
+    const jpg = (s: string) => `data:image/jpeg;base64,${s}`;
+    const store = new MemStore();
+    const s = defaultSave();
+    expect(keepSnap(s, { photo: jpg('AAAA'), name: 'My Cart', note: 'Went 4 metres on its own.', at: 100 })).toBe(true);
+    s.lab.done.downhill = { extra: [false, false], best: 5, photo: jpg('BBBB'), at: 200 };
+    s.lab.done.strike = { extra: [false, false], best: 5, photo: jpg('OLDD') }; // from before photos had dates
+    keepSnap(s, { photo: jpg('CCCC'), name: 'My Rocket', note: 'Bits fell off. Best one yet.', at: 300 });
+    writeSave(s, store);
+    const back = loadSave(store);
+    expect(back.lab.snaps).toEqual(s.lab.snaps);
+    expect(labPhotos(back)).toEqual(['CCCC', 'BBBB', 'AAAA', 'OLDD'].map(jpg));
+  });
+
+  it('never throws a free build photo away to make room, and ignores ones that are not pictures', () => {
+    const s = defaultSave();
+    const snap = { photo: 'data:image/jpeg;base64,AAAA', name: 'My Cart', note: '', at: 1 };
+    for (let i = 0; i < MAX_SNAPS; i++) expect(keepSnap(s, { ...snap, at: i })).toBe(true);
+    expect(keepSnap(s, snap)).toBe(false);
+    expect(s.lab.snaps[0].at).toBe(0);
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.lab.snaps = [{ ...snap, photo: 'https://example.com/x.jpg' }, null, 7, { photo: snap.photo, name: 9, at: 'soon' }];
+    expect(parseSave(JSON.stringify(raw)).lab.snaps).toEqual([{ photo: snap.photo, name: '', note: '', at: 0 }]);
+    delete raw.lab.snaps;
+    expect(parseSave(JSON.stringify(raw)).lab.snaps).toEqual([]);
   });
 
   it('opens saves from before photos, and drops anything that is not a small picture', () => {
@@ -234,6 +264,29 @@ describe('the list', () => {
     expect(labPhotos(loadSave(tight))).toEqual([]);
   });
 
+  it('gives up only as many pictures as it has to, and the ones the player took last of all', () => {
+    const jpg = (c: string) => `data:image/jpeg;base64,${c.repeat(4000)}`;
+    const s = defaultSave();
+    keepSnap(s, { photo: jpg('S'), name: 'My Cart', note: '', at: 1 });
+    for (const [id, c] of [['downhill', 'D'], ['strike', 'K'], ['plug', 'P']]) labFinish(s, id, [true, false], 5, jpg(c));
+    let kept = '';
+    const tight = {
+      getItem: () => kept,
+      setItem: (_: string, v: string) => {
+        if (v.length > 13500) throw new Error('QuotaExceededError');
+        kept = v;
+      },
+    };
+    expect(writeSave(s, tight)).toBe(true);
+    const back = loadSave(tight).lab;
+    expect(back.snaps).toHaveLength(1);
+    expect(back.done.downhill.photo).toBeUndefined();
+    expect(back.done.plug.photo).toBe(jpg('P'));
+    expect(back.done.downhill.extra).toEqual([true, false]);
+    // Whoever is still playing has not lost anything yet.
+    expect(labPhotos(s)).toHaveLength(4);
+  });
+
   it('adds stars up over several tries and keeps the best time', () => {
     const s = defaultSave();
     expect(labFinish(s, 'downhill', [true, false], 6)).toEqual({ first: true, gained: [true, false] });
@@ -246,7 +299,7 @@ describe('the list', () => {
 
   it('throws out anything in storage that makes no sense', () => {
     const lab = { done: { nope: { extra: [true, true], best: 1 }, downhill: { extra: 'x', best: -3 } }, builds: { downhill: { parts: 'x' }, nope: {} }, last: 'nope', records: { speed: 'fast', far: 4, height: -1 } };
-    expect(parseSave(JSON.stringify({ ...defaultSave(), lab })).lab).toEqual({ done: { downhill: { extra: [false, false], best: 0 } }, builds: {}, last: null, records: { speed: 0, far: 4, height: 0 } });
+    expect(parseSave(JSON.stringify({ ...defaultSave(), lab })).lab).toEqual({ done: { downhill: { extra: [false, false], best: 0 } }, builds: {}, last: null, records: { speed: 0, far: 4, height: 0 }, snaps: [] });
     expect(parseSave(JSON.stringify({ ...defaultSave(), lab: undefined })).lab).toEqual(defaultSave().lab);
   });
 });

@@ -4,11 +4,12 @@ import { CHALLENGES, ramp, type Challenge } from '../data/challenges';
 import { getPart, PARTS } from '../data/parts';
 import { eventFeedback, machineEffects, machineSounds, type Feedback } from '../game/feedback';
 import { Input } from '../game/input';
-import { FREE_BUILD, labFinish, labLock, labNext, labStars, type SaveData } from '../game/save';
+import { FREE_BUILD, keepSnap, labFinish, labLock, labNext, labStars, MAX_SNAPS, type SaveData, type Snap } from '../game/save';
 import { Course } from '../render/course';
 import { Dots } from '../render/dots';
 import type { Effects } from '../render/effects';
 import { partMesh } from '../render/parts';
+import type { Dog } from '../render/dog';
 import type { Renderer } from '../render/renderer';
 import { partThumb } from '../render/thumbs';
 import { Trail } from '../render/trail';
@@ -20,7 +21,7 @@ import { cargoSpot, explain, matOrigin, Trial, type RunStats } from '../sim/tria
 import { btn, buzz, h, type Modal, type Toasts } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { pairs, place, spots, tiePoints, turn, turnable, type FitOptions, type Spot, type TiePoint } from './fit';
-import { captionFor, takePhoto } from './photo';
+import { captionFor, framed, noteFor, snug, takePhoto } from './photo';
 import { planSvg } from './plan';
 import { Rig, type Shot } from './rig';
 import { nextStep, startBuild, type Step } from './steps';
@@ -36,7 +37,7 @@ export interface LabHost {
   save: SaveData;
   persist(): void;
   reduced(): boolean;
-  celebrate(): void;
+  dog: Dog;
   mow(strip: [number, number, number, number] | null): void;
   exit(): void;
   /** Go to a challenge from wherever the player is: The List also opens over the title screen. */
@@ -88,6 +89,10 @@ interface Press {
 
 /** "It goes here." The same orange as the chosen dot. */
 const GHOST = 0xffa51f;
+/** A print, with the kid's handwriting on it. */
+const polaroid = (p: { photo: string; name: string; note: string }, cls: string) =>
+  h('figure', { class: `polaroid ${cls}` }, h('img', { src: p.photo, alt: `Photo of ${p.name}`, draggable: 'false' }), h('figcaption', { class: 'hand' }, p.name, h('small', {}, p.note)));
+
 const kmh = (v: number) => `${Math.round(v * 3.6)} km/h`;
 const metres = (v: number) => `${Math.max(0, v).toFixed(1)} m`;
 
@@ -144,6 +149,7 @@ export class Lab {
   private el: HTMLElement;
   private goalEl: HTMLElement;
   private hintBtn: HTMLButtonElement;
+  private photoBtn: HTMLButtonElement;
   private card: HTMLElement;
   private tip: HTMLElement;
   private tools: HTMLElement;
@@ -165,6 +171,7 @@ export class Lab {
 
     this.goalEl = h('div', { class: 'lab-goal' });
     this.hintBtn = btn('Hint', () => this.toggleHint(), 'small lab-hint');
+    this.photoBtn = btn('Photo', () => this.shoot(), 'small lab-hint');
     this.card = h('div', { class: 'lab-card hidden' });
     this.tip = h('div', { class: 'lab-tip hidden', role: 'status', 'aria-live': 'polite' });
     this.undoBtn = btn(icon('undo'), () => this.undo(), 'small round');
@@ -179,7 +186,7 @@ export class Lab {
     this.el = h(
       'div',
       { class: 'lab hidden' },
-      h('div', { class: 'lab-top' }, btn('List', () => this.showList(), 'small'), this.goalEl, this.hintBtn),
+      h('div', { class: 'lab-top' }, btn('List', () => this.showList(), 'small'), this.goalEl, this.hintBtn, this.photoBtn),
       this.tip,
       h('div', { class: 'lab-bottom' }, this.card, this.tools, this.tray),
       this.stickTip,
@@ -251,6 +258,8 @@ export class Lab {
     this.host.mow([Math.min(this.ch.mat[0], this.ch.rover?.pos[0] ?? 0) - 1.4, Math.max(this.goalPoint().x + 1.6, this.ch.mat[0] + 1.6), -1.5, 1.5]);
     this.setStage();
     this.toBuild();
+    // The last challenge may have been left halfway through its opening shot.
+    this.el.classList.remove('intro');
     this.rig.cut();
     this.rig.resetOwn();
     if (!again && !this.free && !this.host.reduced()) {
@@ -787,6 +796,8 @@ export class Lab {
   }
 
   private win(trial: Trial) {
+    // The picture is of the very moment, before the confetti goes up in front of it.
+    this.photo ??= this.expose();
     this.phase = 'won';
     this.endT = 0;
     const at = trial.subject();
@@ -796,7 +807,7 @@ export class Lab {
     this.host.audio.play('cheer');
     buzz(40);
     for (const dz of [-0.9, 0, 0.9]) this.host.fx.emit('confetti', at.clone().add(new THREE.Vector3(0, 0.4, dz)), 40);
-    this.host.celebrate();
+    this.host.dog.party();
     this.refresh();
   }
 
@@ -805,15 +816,39 @@ export class Lab {
     const { group } = this.trail;
     const was = group.visible;
     group.visible = false;
-    const photo = takePhoto(this.host.r, this.run!.trial, this.run!.view);
+    const about = this.run ? framed(this.run.trial, this.run.view) : snug(new THREE.Box3().setFromObject(this.view!.group), this.origin());
+    const photo = takePhoto(this.host.r, this.ch, about, this.host.dog);
     group.visible = was;
     return photo;
   }
 
-  /** Click. One picture of the machine that did it, while it is still doing it. */
-  private snap() {
-    this.photo ??= this.expose();
-    if (!this.photo) return;
+  /** Free build: the player is the one with the camera. On the mat, mid-air or in bits on the lawn, it is all worth keeping. */
+  private shoot() {
+    if (!this.free || !this.bp.parts.length) return;
+    const { save } = this.host;
+    if (save.lab.snaps.length >= MAX_SNAPS) {
+      this.host.audio.play('error');
+      return this.say('The wall is full. Take a photo down in The List first.');
+    }
+    if (this.phase === 'build') {
+      this.drop();
+      this.select(null);
+    }
+    const photo = this.expose();
+    if (!photo) return;
+    const snap: Snap = { photo, name: captionFor(this.ch, this.bp), note: noteFor(this.ch, this.run?.trial.stats ?? null), at: Date.now() };
+    keepSnap(save, snap);
+    this.host.persist();
+    this.click();
+    this.el.querySelector('.lab-print')?.remove();
+    const print = polaroid(snap, 'lab-print');
+    this.el.append(print);
+    setTimeout(() => print.remove(), 3400);
+    if (save.lab.snaps.length === 1) this.say('That one is going up in The List.');
+  }
+
+  /** Click. */
+  private click() {
     this.host.audio.play('shutter');
     if (this.host.reduced()) return;
     const flash = h('div', { class: 'lab-flash' });
@@ -825,7 +860,6 @@ export class Lab {
   private bank(): { gained: [boolean, boolean] } {
     if (this.banked) return this.banked;
     const s = this.run!.trial.stats;
-    this.photo ??= this.expose();
     this.banked = labFinish(this.host.save, this.ch.id, [this.ch.stars[0].test(s), this.ch.stars[1].test(s)], s.time, this.photo);
     this.host.persist();
     return this.banked;
@@ -850,9 +884,8 @@ export class Lab {
     goals.forEach(([, , fresh], n) => fresh && setTimeout(() => this.phase === 'won' && this.host.audio.play('stamp'), 200 + n * 260));
     const all = have[0] && have[1];
     const facts = this.ch.goal.kind === 'knock' ? `${s.downed} of ${s.props} cans` : this.ch.goal.kind === 'stand' ? `${metres(s.height)} tall` : `${s.time.toFixed(1)} seconds`;
-    const name = captionFor(this.ch, this.bp);
     this.card.replaceChildren(
-      ...(this.photo ? [h('figure', { class: 'polaroid lab-shot' }, h('img', { src: this.photo, alt: `Photo of ${name}, just as it won`, draggable: 'false' }), h('figcaption', { class: 'hand' }, name))] : []),
+      ...(this.photo ? [polaroid({ photo: this.photo, name: captionFor(this.ch, this.bp), note: noteFor(this.ch, s) }, 'lab-shot')] : []),
       h('h2', {}, this.ch.name, h('small', {}, `${facts}, ${s.parts} ${s.parts === 1 ? 'part' : 'parts'}`)),
       stars,
       h('p', { class: 'lab-learn', html: `<b>${this.ch.learn.term}</b> ${this.ch.learn.line}` }),
@@ -1008,6 +1041,7 @@ export class Lab {
     const green = !Object.keys(this.host.save.lab.done).length;
     this.goBtn.classList.toggle('ready', build && green && !this.held && this.ch.id === 'downhill' && this.bp.parts.length >= 5);
     this.hintBtn.classList.toggle('hidden', this.free || !build);
+    this.photoBtn.classList.toggle('hidden', !this.free || !this.bp.parts.length);
     if (this.phase !== 'run') this.showGoal();
     if (build) {
       this.fillTray();
@@ -1160,11 +1194,16 @@ export class Lab {
       return b;
     });
     const free = btn(`<span class="pic">${icon('flask')}</span><span class="t">Free build</span><small>Just build</small>`, () => pick(FREE_BUILD), `lab-pin free ${this.active && this.free ? 'here' : ''}`);
+    const snaps = [...s.lab.snaps].reverse().map((p) => {
+      const b = btn('', () => this.showSnap(p), 'lab-pin snap');
+      b.append(h('span', { class: 'pic' }, h('img', { src: p.photo, alt: '', draggable: 'false' })), h('span', { class: 't hand' }, p.name));
+      return b;
+    });
     const again = () => this.showList();
     this.host.modal.show(
       [
         h('div', { class: 'lab-list-head' }, h('h2', {}, 'The List'), h('span', {}, `${total} of ${CHALLENGES.length * 3} stars`)),
-        h('div', { class: 'lab-wall' }, ...pins, free),
+        h('div', { class: 'lab-wall' }, ...pins, free, ...snaps),
         h(
           'div',
           { class: 'row' },
@@ -1176,6 +1215,24 @@ export class Lab {
       'list',
     );
     this.host.modal.el.querySelector('.lab-pin.here')?.scrollIntoView({ block: 'center' });
+  }
+
+  /** Take a free build photo off the wall for a proper look. */
+  private showSnap(p: Snap) {
+    this.host.audio.play('ui');
+    let sure = false;
+    const down = btn('Take it down', () => {
+      if (!sure) {
+        sure = true;
+        down.textContent = 'Really? Take it down';
+        return;
+      }
+      const { lab } = this.host.save;
+      lab.snaps = lab.snaps.filter((x) => x !== p);
+      this.host.persist();
+      this.showList();
+    });
+    this.host.modal.show([polaroid(p, 'big'), h('div', { class: 'row' }, down, btn('Back', () => this.showList(), 'primary'))], 'photo');
   }
 
   private leave() {
@@ -1418,6 +1475,7 @@ export class Lab {
       else this.showList();
       return;
     }
+    if (k === 'p') return this.shoot();
     if (this.phase !== 'build') return;
     if (k === 'z') this.undo();
     else if (k === 'y') this.redo();
@@ -1523,8 +1581,8 @@ export class Lab {
       this.stepRun(dt);
       if (this.phase === 'won' && this.endT >= 0) {
         this.endT += dt;
-        // A beat after the win: the confetti is up and nothing has fallen over yet.
-        if (this.endT > 0.14 && this.endT - dt <= 0.14) this.snap();
+        // You hear it a beat after the cheer.
+        if (this.endT > 0.14 && this.endT - dt <= 0.14 && this.photo) this.click();
         if (this.endT > 0.55) this.slow = 1;
         // Let the last cans fall before counting them.
         if (this.endT > (this.ch.goal.kind === 'knock' ? 2 : 1.25)) {
