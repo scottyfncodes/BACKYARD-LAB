@@ -23,5 +23,6 @@ export type SimEvent =
   | { type: 'throw'; pos: Vector3; part: string }
   | { type: 'load'; pos: Vector3; part: string }
   | { type: 'hitch'; pos: Vector3; on: boolean }
+  | { type: 'wagonSlip'; pos: Vector3 }
   | { type: 'jump'; pos: Vector3 }
   | { type: 'land'; pos: Vector3; speed: number };

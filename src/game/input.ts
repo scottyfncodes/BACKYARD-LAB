@@ -14,6 +14,8 @@ export class Input {
   enabled = true;
   /** Shortcut callback (e.g. 'e', 'g', 'r'). */
   onKey: (key: string) => void = () => {};
+  /** Whether Tab is a game key right now. Everywhere else it walks through the buttons, as it should. */
+  tabIsPlay: () => boolean = () => false;
   onFirstGesture: () => void = () => {};
   sensitivity = 1;
   private stickId: number | null = null;
@@ -23,6 +25,7 @@ export class Input {
   private stickEl: HTMLElement;
   private knobEl: HTMLElement;
   private gestured = false;
+  private tabbing = false;
   touchMode = false;
 
   constructor(private surface: HTMLElement) {
@@ -37,11 +40,21 @@ export class Input {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       this.gesture();
       const k = e.key.toLowerCase();
+      if (k === 'tab' && !this.tabIsPlay()) {
+        this.tabbing = true;
+        return;
+      }
+      // On a button reached with Tab, Enter and Space press that button and nothing else. A button
+      // that was clicked keeps the focus too, but there Space is still a jump.
+      if (k === 'enter' || k === ' ') {
+        if (this.tabbing && (e.target as HTMLElement)?.tagName === 'BUTTON') return;
+      } else if (k !== 'shift') this.tabbing = false;
       if (!this.keys.has(k)) this.onKey(k);
       this.keys.add(k);
       if (k === ' ' || k === 'tab') e.preventDefault();
       this.updateKeys();
     });
+    window.addEventListener('pointerdown', () => (this.tabbing = false), { capture: true });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.key.toLowerCase());
       this.updateKeys();

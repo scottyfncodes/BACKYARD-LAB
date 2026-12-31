@@ -29,9 +29,15 @@ export interface SaveData {
   session: SessionData | null;
 }
 
+export interface LabDone {
+  extra: [boolean, boolean];
+  best: number;
+  photo?: string;
+}
+
 export interface LabSave {
-  /** Finished challenges: which of the two extra stars are earned, and the quickest finish. */
-  done: Record<string, { extra: [boolean, boolean]; best: number }>;
+  /** Finished challenges, latest finish last: which of the two extra stars are earned, the quickest finish, and a photo of the machine that did it. */
+  done: Record<string, LabDone>;
   /** The latest build for each challenge (and for free build), picked up where it was left. */
   builds: Record<string, Blueprint>;
   last: string | null;
@@ -159,6 +165,10 @@ export function parseSave(raw: string | null): SaveData {
 
 const CHAPTER_IDS = new Set<string>(CHAPTERS.map((c) => c.id));
 
+/** A small picture this game took itself: inline JPEG and nothing else, so nothing in storage can make the page fetch anything. */
+export const MAX_PHOTO = 60_000;
+const isPhoto = (x: unknown): x is string => typeof x === 'string' && x.length <= MAX_PHOTO && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x);
+
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isV3 = (x: unknown): x is [number, number, number] => Array.isArray(x) && x.length === 3 && x.every(isNum);
 
@@ -171,9 +181,10 @@ function parseLab(x: unknown): LabSave {
   const l = x as Record<string, unknown>;
   for (const [id, v] of Object.entries((l.done ?? {}) as Record<string, unknown>)) {
     if (!LAB_IDS.has(id) || !v || typeof v !== 'object') continue;
-    const e = v as { extra?: unknown; best?: unknown };
+    const e = v as { extra?: unknown; best?: unknown; photo?: unknown };
     const extra = Array.isArray(e.extra) ? e.extra : [];
     out.done[id] = { extra: [extra[0] === true, extra[1] === true], best: isNum(e.best) && e.best > 0 ? e.best : 0 };
+    if (isPhoto(e.photo)) out.done[id].photo = e.photo;
   }
   for (const [id, v] of Object.entries((l.builds ?? {}) as Record<string, unknown>)) {
     const bp = LAB_IDS.has(id) ? parseBlueprint(v) : null;
@@ -241,7 +252,13 @@ export function writeSave(data: SaveData, store: KV | null = typeof localStorage
     store?.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch {
-    return false;
+    // Storage is full. Pictures are the only big thing in here, and stars matter more.
+    try {
+      store?.setItem(SAVE_KEY, JSON.stringify(data, (k, v) => (k === 'photo' ? undefined : v)));
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -341,12 +358,23 @@ export function labStars(save: SaveData, id: string): number {
   return d ? 1 + Number(d.extra[0]) + Number(d.extra[1]) : 0;
 }
 
+/** Pictures of the machines that did it, latest first. */
+export function labPhotos(save: SaveData): { id: string; photo: string }[] {
+  return Object.entries(save.lab.done).flatMap(([id, d]) => (d.photo ? [{ id, photo: d.photo }] : [])).reverse();
+}
+
 /** Record a finish. Stars add up over tries: nobody has to get them all in one go. */
-export function labFinish(save: SaveData, id: string, extra: [boolean, boolean], time: number): { first: boolean; gained: [boolean, boolean] } {
+export function labFinish(save: SaveData, id: string, extra: [boolean, boolean], time: number, photo: string | null = null): { first: boolean; gained: [boolean, boolean] } {
   const was = save.lab.done[id];
-  save.lab.done[id] = {
+  const now: LabDone = {
     extra: [extra[0] || !!was?.extra[0], extra[1] || !!was?.extra[1]],
     best: was?.best ? Math.min(was.best, time) : time,
   };
+  // The newest picture goes up; if the camera missed this one, the last one stays.
+  if (isPhoto(photo)) now.photo = photo;
+  else if (was?.photo) now.photo = was.photo;
+  // Out and back in, so the latest finish is always last.
+  delete save.lab.done[id];
+  save.lab.done[id] = now;
   return { first: !was, gained: [extra[0] && !was?.extra[0], extra[1] && !was?.extra[1]] };
 }

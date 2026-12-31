@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Builder } from '../src/sim/blueprint';
 import { CHALLENGES } from '../src/data/challenges';
 import { PARTS } from '../src/data/parts';
-import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepWagon, labFinish, labLock, labNext, labStars, loadSave, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
+import { chapterRevealed, completeProject, defaultSave, discover, findBook, isUnlocked, keepWagon, labFinish, labLock, labNext, labPhotos, labStars, loadSave, parseSave, revealChapter, revealHint, sandboxParts, SAVE_KEY, writeSave } from '../src/game/save';
 import { wagonBlueprint } from './helpers';
 
 class MemStore {
@@ -190,6 +190,48 @@ describe('the list', () => {
     expect(labNext(s, 13)).toBe(4);
     labFinish(s, CHALLENGES[4].id, [false, false], 5);
     expect(labNext(s, 4)).toBeNull();
+  });
+
+  it('keeps a photo of the newest machine for each challenge, latest first, through a reload', () => {
+    const jpg = (s: string) => `data:image/jpeg;base64,${s}`;
+    const store = new MemStore();
+    const s = defaultSave();
+    labFinish(s, 'downhill', [false, false], 5, jpg('AAAA'));
+    labFinish(s, 'strike', [false, false], 5, jpg('BBBB'));
+    labFinish(s, 'plug', [false, false], 5);
+    expect(labPhotos(s).map((p) => p.id)).toEqual(['strike', 'downhill']);
+    labFinish(s, 'downhill', [true, false], 4, jpg('CCCC'));
+    labFinish(s, 'strike', [true, false], 4); // the camera missed this one
+    writeSave(s, store);
+    expect(labPhotos(loadSave(store))).toEqual([{ id: 'strike', photo: jpg('BBBB') }, { id: 'downhill', photo: jpg('CCCC') }]);
+  });
+
+  it('opens saves from before photos, and drops anything that is not a small picture', () => {
+    const src = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const s = defaultSave();
+    labFinish(s, 'downhill', [true, false], 5);
+    expect(parseSave(JSON.stringify(s)).lab.done.downhill).toEqual({ extra: [true, false], best: 5 });
+    for (const bad of ['https://example.com/x.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', `${src}"><script>`, `data:image/jpeg;base64,${'A'.repeat(70000)}`, 7]) {
+      const raw = JSON.parse(JSON.stringify(s));
+      raw.lab.done.downhill.photo = bad;
+      expect(parseSave(JSON.stringify(raw)).lab.done.downhill).toEqual({ extra: [true, false], best: 5 });
+    }
+  });
+
+  it('when storage is full, lets the pictures go before the stars', () => {
+    const s = defaultSave();
+    labFinish(s, 'downhill', [true, true], 5, `data:image/jpeg;base64,${'A'.repeat(20000)}`);
+    let kept = '';
+    const tight = {
+      getItem: () => kept,
+      setItem: (_: string, v: string) => {
+        if (v.length > 10000) throw new Error('QuotaExceededError');
+        kept = v;
+      },
+    };
+    expect(writeSave(s, tight)).toBe(true);
+    expect(labStars(loadSave(tight), 'downhill')).toBe(3);
+    expect(labPhotos(loadSave(tight))).toEqual([]);
   });
 
   it('adds stars up over several tries and keeps the best time', () => {

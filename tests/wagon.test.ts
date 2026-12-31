@@ -41,6 +41,30 @@ describe('the wagon', () => {
     expect(toV(sim.wagon!.rb.linvel()).length()).toBeLessThan(0.05);
   });
 
+  it('follows the kid round the corner of the lab instead of snagging on the wall', () => {
+    const sim = yard();
+    // From the junk pile, hugging the end of the lab wall, and in.
+    const route = [[-9.5, 0.4], [-7.4, -0.5], [-7.4, -1.6], [-9.5, -2], [-12, -2]];
+    sim.hitchWagon(true);
+    sim.teleportPlayer([-11.5, 0, 0.6], -Math.PI / 2);
+    const inp = emptyInput();
+    inp.moveZ = 1;
+    for (const [x, z] of route) {
+      for (let i = 0; i < 80; i++) {
+        const k = toV(sim.player!.translation());
+        if (Math.hypot(x - k.x, z - k.z) < 0.25) break;
+        inp.yaw = Math.atan2(k.x - x, k.z - z);
+        sim.run(0.05, inp);
+      }
+    }
+    sim.run(1);
+    expect(sim.drainEvents().some((e) => e.type === 'wagonSlip')).toBe(false);
+    expect(sim.wagon!.hitched).toBe(true);
+    const w = toV(sim.wagon!.rb.translation());
+    expect(w.x).toBeLessThan(-9);
+    expect(w.z).toBeLessThan(-1);
+  });
+
   it('loads junk out of the world, and takes it back out into your hands', () => {
     const sim = yard();
     const crate = item(sim, 'crate', 0, 0);

@@ -37,7 +37,7 @@ import { RunJournal } from './journal';
 import { PhysicsBook } from './physicsbook';
 import { highlightSpeed, Replay, type Highlight } from './replay';
 import { sandboxLock, titleAction, titleContraption } from './title';
-import { completeProject, discover, findBook, FREE_BUILD, keepWagon, labNext, labStars, loadSave, revealChapter, revealHint, sandboxParts, totalBonuses, writeSave, type SaveData, type TestSpot } from './save';
+import { completeProject, discover, findBook, FREE_BUILD, keepWagon, labNext, labPhotos, labStars, loadSave, revealChapter, revealHint, sandboxParts, totalBonuses, writeSave, type SaveData, type TestSpot } from './save';
 import { CHALLENGES } from '../data/challenges';
 import { FEEL } from '../data/feel';
 import { Lab } from '../lab/lab';
@@ -210,6 +210,8 @@ export class Game {
   private titleEl!: HTMLElement;
   private titleGo: (() => void) | null = null;
   /** The half-built wagon on the title screen, and the wheel that keeps getting flicked. */
+  /** A machine freed the thing: it still counts if it only drops once the machine is switched off. */
+  private shookLoose = false;
   private titleHero: { id: number; spinner: number; spin: number } | null = null;
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** A gentle turn of the head toward something worth seeing (cancelled by any look input). */
@@ -239,6 +241,7 @@ export class Game {
     this.input.sensitivity = this.save.settings.sensitivity;
     this.input.onFirstGesture = () => this.audio.unlock();
     this.input.onKey = (k) => this.key(k);
+    this.input.tabIsPlay = () => !this.modal.open && (this.mode === 'explore' || this.mode === 'carry') && this.running && this.anyReceiver();
     canvas.addEventListener('click', () => {
       this.audio.unlock();
       if ((this.mode === 'explore' || this.mode === 'carry') && !this.modal.open) this.input.lockPointer();
@@ -269,6 +272,7 @@ export class Game {
       celebrate: () => this.dog.party(),
       mow: (strip) => this.env.mow(strip),
       exit: () => this.showTitle(),
+      enter: (id) => this.openLab(id),
       settings: (back) => this.showSettings(back),
     });
     window.addEventListener('resize', () => this.resize());
@@ -321,6 +325,7 @@ export class Game {
     this.testMachine = null;
     this.trail?.clear();
     this.succeeded = false;
+    this.shookLoose = false;
     this.replay = new Replay();
     this.replay.start();
     this.runCount = 0;
@@ -471,6 +476,7 @@ export class Game {
     const dockBtn = (name: IconName, label: string, onPress: () => void) => btn(`<span class="ico">${icon(name)}</span><span class="cap">${label}</span>`, onPress, 'title-icon');
     this.titleEl.replaceChildren(
       h('div', { class: 'title-lockup' }, h('div', { class: 'logo' }, 'BACKYARD', h('span', {}, 'LAB')), h('p', {}, 'Build it. Break it. Fix it.')),
+      ...this.washingLine(),
       h(
         'div',
         { class: 'title-dock' },
@@ -486,6 +492,17 @@ export class Game {
       ),
     );
     this.titleEl.classList.remove('hidden');
+  }
+
+  /** Photos of the machines that worked, latest first, pegged out where you see them on the way in. */
+  private washingLine(): HTMLElement[] {
+    const pics = labPhotos(this.save).slice(0, 5);
+    if (!pics.length) return [];
+    const sag = (i: number) => Math.round(Math.sin((Math.PI * (i + 1)) / (pics.length + 1)) * 14);
+    const line = btn('<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1Q50 33 100 1"/></svg>', () => this.lab.showList(), 'title-line');
+    line.setAttribute('aria-label', 'Photos of your machines. Open The List');
+    line.append(...pics.map(({ photo }, i) => h('span', { style: `--sag:${sag(i)}px;--tilt:${[-3, 2.5, -1.5, 3, -2.5][i]}deg` }, h('img', { src: photo, alt: '', draggable: 'false' }))));
+    return [line];
   }
 
   /** The other way to play: walk around the yard as the kid, find junk, solve the bigger projects. */
@@ -2306,6 +2323,7 @@ export class Game {
     for (const e of evs) {
       if (this.running || this.testMachine !== null) this.journal.event(e);
       if (this.running) this.probe.event(e);
+      if (this.running && e.type === 'unsnag') this.shookLoose = true;
       if (this.push && !this.push.done) this.push.probe.event(e);
       this.replay.event(e);
       this.eventFx(e);
@@ -2343,7 +2361,7 @@ export class Game {
     this.successFrom = this.running ? this.runStartT : 0;
     this.hideResults();
     const p = PROJECT_MAP[this.projectId];
-    const byMachine = this.running && bonuses.some((b) => b.def.id === 'hands_off' && b.earned);
+    const byMachine = (this.running || this.shookLoose) && bonuses.some((b) => b.def.id === 'hands_off' && b.earned);
     const unlocked = completeProject(this.save, this.projectId, time, bonuses.filter((b) => b.earned).map((b) => b.def.id));
     this.updateCoach(true);
     this.save.session = null;
@@ -2469,6 +2487,9 @@ export class Game {
         break;
       case 'bounce':
         this.kid('bounce', 0.3);
+        break;
+      case 'wagonSlip':
+        this.kid('wagonSlip');
         break;
     }
   }
